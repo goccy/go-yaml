@@ -8,6 +8,8 @@ import (
 	"log"
 	"math"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -1605,6 +1607,79 @@ func TestDecoder_AnchorReferenceDirs(t *testing.T) {
 	}
 	if v.A.C != "hello" {
 		t.Fatal("failed to decode by reference dirs")
+	}
+}
+
+func TestDecoder_ReferenceDirsClosesFiles(t *testing.T) {
+	// Reference files must not stay open after decoding. On Windows an open
+	// handle also makes t.TempDir cleanup fail.
+	if _, err := os.ReadDir("/dev/fd"); err != nil {
+		t.Skip("/dev/fd is not available")
+	}
+	dir := t.TempDir()
+	for i := 0; i < 5; i++ {
+		name := filepath.Join(dir, fmt.Sprintf("anchor%d.yml", i))
+		if err := os.WriteFile(name, []byte(fmt.Sprintf("a%d: &a%d 1\n", i, i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	countFDs := func() int {
+		entries, err := os.ReadDir("/dev/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+	before := countFDs()
+	var v struct {
+		A int `yaml:"a"`
+	}
+	if err := yaml.NewDecoder(strings.NewReader("a: *a0\n"), yaml.ReferenceDirs(dir)).Decode(&v); err != nil {
+		t.Fatal(err)
+	}
+	if v.A != 1 {
+		t.Fatalf("unexpected value: %+v", v)
+	}
+	if after := countFDs(); after > before {
+		t.Fatalf("%d file descriptors left open after decode", after-before)
+	}
+}
+
+func TestDecoder_ReferenceDirsSkipsInvalidFiles(t *testing.T) {
+	// Unrelated broken files under ReferenceDirs must not fail the main doc (#806).
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "anchor.yml"), []byte("a: &a\n  b: 1\n  c: hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.yaml"), []byte(":\n  - [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "not-yaml.txt"), []byte("This is not a yaml file.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	buf := bytes.NewBufferString("a: *a\n")
+	dec := yaml.NewDecoder(buf, yaml.ReferenceDirs(dir))
+	var v struct {
+		A struct {
+			B int
+			C string
+		}
+	}
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("valid main with invalid siblings: %+v", err)
+	}
+	if v.A.B != 1 || v.A.C != "hello" {
+		t.Fatalf("unexpected value: %+v", v)
+	}
+
+	// Explicit ReferenceFiles still surface parse errors for the named file.
+	dec = yaml.NewDecoder(bytes.NewBufferString("hello: world\n"), yaml.ReferenceFiles(filepath.Join(dir, "broken.yaml")))
+	var p struct {
+		Hello any `yaml:"hello"`
+	}
+	if err := dec.Decode(&p); err == nil {
+		t.Fatal("expected error for explicit broken ReferenceFiles")
 	}
 }
 

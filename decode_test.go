@@ -1835,34 +1835,136 @@ n: {<<: *m}
 	}
 }
 
+type mergeAnchorStruct struct {
+	K int `yaml:"k"`
+}
+
 func TestDecodeMergeKeyTypedAnchorIntoInterface(t *testing.T) {
-	// Cached typed anchors must still populate a generic merge target (#972 review).
+	// A cached typed anchor must still populate a generic merge target, with the
+	// same value types as decoding the node (#972 review).
 	src := []byte("base: &base {k: 1}\ncopy: {<<: *base}\n")
-	var v struct {
-		Base map[string]int `yaml:"base"`
-		Copy any            `yaml:"copy"`
+	want := map[string]any{"k": uint64(1)}
+	check := func(t *testing.T, copied any) {
+		t.Helper()
+		if !reflect.DeepEqual(copied, want) {
+			t.Fatalf("copy = %#v, want %#v", copied, want)
+		}
 	}
-	if err := yaml.Unmarshal(src, &v); err != nil {
-		t.Fatal(err)
-	}
-	c, ok := v.Copy.(map[string]any)
-	if !ok || fmt.Sprint(c["k"]) != "1" {
-		t.Fatalf("typed anchor merge into interface{}: %#v", v.Copy)
-	}
+	t.Run("map", func(t *testing.T) {
+		var v struct {
+			Base map[string]int `yaml:"base"`
+			Copy any            `yaml:"copy"`
+		}
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatal(err)
+		}
+		check(t, v.Copy)
+	})
+	t.Run("pointer to map", func(t *testing.T) {
+		var v struct {
+			Base *map[string]int `yaml:"base"`
+			Copy any             `yaml:"copy"`
+		}
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatal(err)
+		}
+		check(t, v.Copy)
+	})
+	t.Run("struct", func(t *testing.T) {
+		var v struct {
+			Base mergeAnchorStruct `yaml:"base"`
+			Copy any               `yaml:"copy"`
+		}
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatal(err)
+		}
+		check(t, v.Copy)
+	})
+	t.Run("pointer to struct", func(t *testing.T) {
+		var v struct {
+			Base *mergeAnchorStruct `yaml:"base"`
+			Copy any                `yaml:"copy"`
+		}
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatal(err)
+		}
+		check(t, v.Copy)
+	})
+	t.Run("typed map into generic map", func(t *testing.T) {
+		var v struct {
+			Base map[string]int `yaml:"base"`
+			Copy map[string]any `yaml:"copy"`
+		}
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatal(err)
+		}
+		check(t, v.Copy)
+	})
 }
 
 func TestDecodeOrderedDuplicateTextualKeys(t *testing.T) {
-	// Distinct typed keys that stringify the same must stay separate.
-	src := []byte("1: integer\n\"1\": string\n")
-	var rows yaml.MapSlice
-	if err := yaml.UnmarshalWithOptions(src, &rows, yaml.AllowDuplicateMapKey()); err != nil {
-		t.Fatal(err)
+	// Distinct typed keys that stringify the same must stay separate (#972 review).
+	tests := []struct {
+		src  string
+		want yaml.MapSlice
+	}{
+		{
+			src:  "1: integer\n\"1\": string\n",
+			want: yaml.MapSlice{{Key: uint64(1), Value: "integer"}, {Key: "1", Value: "string"}},
+		},
+		{
+			src:  "\"1\": string\n1: integer\n",
+			want: yaml.MapSlice{{Key: "1", Value: "string"}, {Key: uint64(1), Value: "integer"}},
+		},
+		{
+			src:  "true: bool\n\"true\": string\n",
+			want: yaml.MapSlice{{Key: true, Value: "bool"}, {Key: "true", Value: "string"}},
+		},
 	}
-	if len(rows) != 2 {
-		t.Fatalf("expected 2 MapSlice entries, got %#v", rows)
+	for _, tc := range tests {
+		var rows yaml.MapSlice
+		if err := yaml.UnmarshalWithOptions([]byte(tc.src), &rows, yaml.AllowDuplicateMapKey()); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(rows, tc.want) {
+			t.Fatalf("%q: got %#v, want %#v", tc.src, rows, tc.want)
+		}
 	}
-	if reflect.DeepEqual(rows[0].Key, rows[1].Key) {
-		t.Fatalf("keys collapsed: %#v", rows)
+}
+
+func TestDecodeOrderedMapDuplicateKeysWithMerge(t *testing.T) {
+	// With UseOrderedMap, an explicit key replaces a merged entry, but repeated
+	// explicit keys stay separate entries under AllowDuplicateMapKey.
+	tests := []struct {
+		src  string
+		want yaml.MapSlice
+	}{
+		{
+			src:  "a: 1\na: 2\n",
+			want: yaml.MapSlice{{Key: "a", Value: uint64(1)}, {Key: "a", Value: uint64(2)}},
+		},
+		{
+			src: "x: {1: a, \"1\": b}\n",
+			want: yaml.MapSlice{{Key: "x", Value: yaml.MapSlice{
+				{Key: "1", Value: "a"}, {Key: "1", Value: "b"},
+			}}},
+		},
+		{
+			src: "x: &x {k: 1}\ny: {<<: *x, k: 2, k: 3}\n",
+			want: yaml.MapSlice{
+				{Key: "x", Value: yaml.MapSlice{{Key: "k", Value: uint64(1)}}},
+				{Key: "y", Value: yaml.MapSlice{{Key: "k", Value: uint64(2)}, {Key: "k", Value: uint64(3)}}},
+			},
+		},
+	}
+	for _, tc := range tests {
+		var v any
+		if err := yaml.UnmarshalWithOptions([]byte(tc.src), &v, yaml.UseOrderedMap(), yaml.AllowDuplicateMapKey()); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(v, tc.want) {
+			t.Fatalf("%q: got %#v, want %#v", tc.src, v, tc.want)
+		}
 	}
 }
 

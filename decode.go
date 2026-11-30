@@ -150,21 +150,13 @@ func (d *Decoder) decodedMergeMap(value ast.Node, mapType reflect.Type) (reflect
 		if cached.Kind() != reflect.Map {
 			return reflect.Value{}, false
 		}
-		if cached.Type().AssignableTo(mapType) {
-			return cached, true
+		// Only reuse a cache of the destination type. Copying entries of a
+		// different map type would hand over values with the anchor's Go types
+		// (e.g. int) instead of what decoding the node gives (e.g. uint64).
+		if !cached.Type().AssignableTo(mapType) {
+			return reflect.Value{}, false
 		}
-		// Copy into the destination map type when key/elem types allow it.
-		out := reflect.MakeMap(mapType)
-		iter := cached.MapRange()
-		for iter.Next() {
-			k := iter.Key()
-			v := iter.Value()
-			if !k.Type().AssignableTo(mapType.Key()) || !v.Type().AssignableTo(mapType.Elem()) {
-				return reflect.Value{}, false
-			}
-			out.SetMapIndex(k, v)
-		}
-		return out, true
+		return cached, true
 	case *ast.SequenceNode:
 		out := reflect.MakeMap(mapType)
 		for _, item := range n.Values {
@@ -189,8 +181,9 @@ func (d *Decoder) decodedMergeMap(value ast.Node, mapType reflect.Type) (reflect
 }
 
 // mergeDecodedMapInto copies src into dst without overwriting existing keys.
-// Returns false when src is not a recognized mapping form so the caller can
-// fall back to walking the AST (typed maps and structs are handled via reflect).
+// It only accepts the generic forms that decoding the node would produce.
+// For anything else (typed maps, structs) it returns false so the caller walks
+// the AST, which keeps value types the same as without the cache.
 func mergeDecodedMapInto(dst map[string]interface{}, src interface{}) bool {
 	switch s := src.(type) {
 	case map[string]interface{}:
@@ -209,24 +202,7 @@ func mergeDecodedMapInto(dst map[string]interface{}, src interface{}) bool {
 		}
 		return true
 	}
-	rv := reflect.ValueOf(src)
-	for rv.Kind() == reflect.Interface || rv.Kind() == reflect.Ptr {
-		if !rv.IsValid() || rv.IsNil() {
-			return false
-		}
-		rv = rv.Elem()
-	}
-	if rv.Kind() != reflect.Map {
-		return false
-	}
-	iter := rv.MapRange()
-	for iter.Next() {
-		k := fmt.Sprint(iter.Key().Interface())
-		if _, exists := dst[k]; !exists {
-			dst[k] = iter.Value().Interface()
-		}
-	}
-	return true
+	return false
 }
 
 func orderedMapIndexByString(m MapSlice, key string) int {
@@ -247,38 +223,18 @@ func orderedMapHasKey(m MapSlice, key interface{}) bool {
 	return false
 }
 
+// mergeDecodedMapIntoOrdered is mergeDecodedMapInto for UseOrderedMap. Only a
+// cached MapSlice is reused, since a Go map has no order. Keys are converted
+// with fmt.Sprint, as mapKeyNodeToString does when walking the AST.
 func mergeDecodedMapIntoOrdered(dst *MapSlice, src interface{}) bool {
-	switch s := src.(type) {
-	case map[string]interface{}:
-		for k, v := range s {
-			if !orderedMapHasKey(*dst, k) {
-				*dst = append(*dst, MapItem{Key: k, Value: v})
-			}
-		}
-		return true
-	case MapSlice:
-		for _, item := range s {
-			if !orderedMapHasKey(*dst, item.Key) {
-				*dst = append(*dst, MapItem{Key: item.Key, Value: item.Value})
-			}
-		}
-		return true
-	}
-	rv := reflect.ValueOf(src)
-	for rv.Kind() == reflect.Interface || rv.Kind() == reflect.Ptr {
-		if !rv.IsValid() || rv.IsNil() {
-			return false
-		}
-		rv = rv.Elem()
-	}
-	if rv.Kind() != reflect.Map {
+	s, ok := src.(MapSlice)
+	if !ok {
 		return false
 	}
-	iter := rv.MapRange()
-	for iter.Next() {
-		k := iter.Key().Interface()
-		if !orderedMapHasKey(*dst, k) {
-			*dst = append(*dst, MapItem{Key: k, Value: iter.Value().Interface()})
+	for _, item := range s {
+		k := fmt.Sprint(item.Key)
+		if orderedMapIndexByString(*dst, k) < 0 {
+			*dst = append(*dst, MapItem{Key: k, Value: item.Value})
 		}
 	}
 	return true
@@ -462,7 +418,11 @@ func (d *Decoder) setToMapValue(ctx context.Context, node ast.Node, m map[string
 	return nil
 }
 
-func (d *Decoder) setToOrderedMapValue(ctx context.Context, node ast.Node, m *MapSlice) error {
+// setToOrderedMapValue adds node's entries to m. merged holds the indexes of
+// entries that came from a merge key in the same mapping. An explicit key
+// replaces such an entry, while other repeated keys (AllowDuplicateMapKey) are
+// appended as separate entries.
+func (d *Decoder) setToOrderedMapValue(ctx context.Context, node ast.Node, m *MapSlice, merged map[int]bool) error {
 	d.stepIn()
 	defer d.stepOut()
 	if d.isExceededMaxDepth() {
@@ -473,7 +433,14 @@ func (d *Decoder) setToOrderedMapValue(ctx context.Context, node ast.Node, m *Ma
 	switch n := node.(type) {
 	case *ast.MappingValueNode:
 		if n.Key.IsMergeKey() {
-			return d.mergeValueIntoOrderedMap(ctx, n.Value, m)
+			start := len(*m)
+			if err := d.mergeValueIntoOrderedMap(ctx, n.Value, m); err != nil {
+				return err
+			}
+			for i := start; i < len(*m); i++ {
+				merged[i] = true
+			}
+			return nil
 		}
 		key, err := d.mapKeyNodeToString(ctx, n.Key)
 		if err != nil {
@@ -483,14 +450,15 @@ func (d *Decoder) setToOrderedMapValue(ctx context.Context, node ast.Node, m *Ma
 		if err != nil {
 			return err
 		}
-		if idx := orderedMapIndexByString(*m, key); idx >= 0 {
+		if idx := orderedMapIndexByString(*m, key); idx >= 0 && merged[idx] {
 			(*m)[idx].Value = value
+			delete(merged, idx)
 		} else {
 			*m = append(*m, MapItem{Key: key, Value: value})
 		}
 	case *ast.MappingNode:
 		for _, value := range n.Values {
-			if err := d.setToOrderedMapValue(ctx, value, m); err != nil {
+			if err := d.setToOrderedMapValue(ctx, value, m, merged); err != nil {
 				return err
 			}
 		}
@@ -788,8 +756,9 @@ func (d *Decoder) nodeToValue(ctx context.Context, node ast.Node) (any, error) {
 	case *ast.MappingNode:
 		if d.useOrderedMap {
 			m := make(MapSlice, 0, len(n.Values))
+			merged := map[int]bool{}
 			for _, value := range n.Values {
-				if err := d.setToOrderedMapValue(ctx, value, &m); err != nil {
+				if err := d.setToOrderedMapValue(ctx, value, &m, merged); err != nil {
 					return nil, err
 				}
 			}

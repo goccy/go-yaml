@@ -801,10 +801,7 @@ func (d *Decoder) decodeByUnmarshaler(ctx context.Context, dst reflect.Value, sr
 			if rv.Type().Kind() != reflect.Ptr {
 				return ErrDecodeRequiredPointerType
 			}
-			if err := d.decodeValue(ctx, rv.Elem(), src); err != nil {
-				return err
-			}
-			return nil
+			return d.decodeInto(ctx, rv.Elem(), src)
 		}); err != nil {
 			return err
 		}
@@ -817,10 +814,7 @@ func (d *Decoder) decodeByUnmarshaler(ctx context.Context, dst reflect.Value, sr
 			if rv.Type().Kind() != reflect.Ptr {
 				return ErrDecodeRequiredPointerType
 			}
-			if err := d.decodeValue(ctx, rv.Elem(), src); err != nil {
-				return err
-			}
-			return nil
+			return d.decodeInto(ctx, rv.Elem(), src)
 		}); err != nil {
 			return err
 		}
@@ -886,6 +880,19 @@ var (
 	astNodeType = reflect.TypeOf((*ast.Node)(nil)).Elem()
 )
 
+// validationError marks a decoded value that failed its struct validator.
+type validationError struct{ error }
+
+func (e validationError) Unwrap() error { return e.error }
+
+func (d *Decoder) decodeInto(ctx context.Context, dst reflect.Value, src ast.Node) error {
+	err := d.decodeValue(ctx, dst, src)
+	if e, ok := err.(validationError); ok {
+		return e.error
+	}
+	return err
+}
+
 func (d *Decoder) decodeValue(ctx context.Context, dst reflect.Value, src ast.Node) error {
 	d.stepIn()
 	defer d.stepOut()
@@ -899,11 +906,11 @@ func (d *Decoder) decodeValue(ctx context.Context, dst reflect.Value, src ast.No
 	if src.Type() == ast.AnchorType {
 		anchor, _ := src.(*ast.AnchorNode)
 		anchorName := anchor.Name.GetToken().Value
-		if err := d.decodeValue(withAnchor(ctx, anchorName), dst, anchor.Value); err != nil {
-			return err
+		err := d.decodeValue(withAnchor(ctx, anchorName), dst, anchor.Value)
+		if _, ok := err.(validationError); err == nil || ok {
+			d.anchorValueMap[anchorName] = dst
 		}
-		d.anchorValueMap[anchorName] = dst
-		return nil
+		return err
 	}
 	if d.canDecodeByUnmarshaler(dst) {
 		if err := d.decodeByUnmarshaler(ctx, dst, src); err != nil {
@@ -922,15 +929,11 @@ func (d *Decoder) decodeValue(ctx context.Context, dst reflect.Value, src ast.No
 			dst.Set(reflect.Zero(valueType))
 			return nil
 		}
-		v := d.createDecodableValue(dst.Type())
-		if err := d.decodeValue(ctx, v, src); err != nil {
-			return err
+		value, err := d.decodeAssignableValue(ctx, d.createDecodableValue(valueType), valueType, src)
+		if value.IsValid() {
+			dst.Set(value)
 		}
-		castedValue, err := d.castToAssignableValue(v, dst.Type(), src)
-		if err != nil {
-			return err
-		}
-		dst.Set(castedValue)
+		return err
 	case reflect.Interface:
 		if dst.Type() == astNodeType {
 			dst.Set(reflect.ValueOf(src))
@@ -1110,12 +1113,22 @@ func (d *Decoder) createDecodedNewValue(
 	if defaultVal.IsValid() && defaultVal.Type().AssignableTo(newValue.Type()) {
 		newValue.Set(defaultVal)
 	}
+	return d.decodeAssignableValue(ctx, newValue, typ, node)
+}
+
+func (d *Decoder) decodeAssignableValue(ctx context.Context, value reflect.Value, typ reflect.Type, node ast.Node) (reflect.Value, error) {
+	var decodeErr error
 	if node.Type() != ast.NullType {
-		if err := d.decodeValue(ctx, newValue, node); err != nil {
-			return reflect.Value{}, err
+		decodeErr = d.decodeValue(ctx, value, node)
+		if _, ok := decodeErr.(validationError); decodeErr != nil && !ok {
+			return reflect.Value{}, decodeErr
 		}
 	}
-	return d.castToAssignableValue(newValue, typ, node)
+	value, err := d.castToAssignableValue(value, typ, node)
+	if err != nil {
+		return reflect.Value{}, err
+	}
+	return value, decodeErr
 }
 
 func (d *Decoder) keyToNodeMap(ctx context.Context, node ast.Node, ignoreMergeKey bool, getKeyOrValueNode func(*ast.MapNodeIter) ast.Node) (map[string]ast.Node, error) {
@@ -1304,6 +1317,22 @@ func (d *Decoder) getMergeAliasName(src ast.Node) string {
 	return ""
 }
 
+func structFieldError(err error, structName, fieldName string, inline bool) error {
+	var typeErr *errors.TypeError
+	if !errors.As(err, &typeErr) {
+		return err
+	}
+	if inline && typeErr.StructFieldName != nil {
+		fieldName = *typeErr.StructFieldName
+	}
+	name := fmt.Sprintf("%s.%s", structName, fieldName)
+	typeErr.StructFieldName = &name
+	if _, ok := err.(validationError); ok {
+		return validationError{typeErr}
+	}
+	return typeErr
+}
+
 func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.Node) error {
 	if src == nil {
 		return nil
@@ -1387,28 +1416,13 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 				}
 			}
 
-			if err != nil {
-				if foundErr != nil {
-					continue
-				}
-				var te *errors.TypeError
-				if errors.As(err, &te) {
-					if te.StructFieldName != nil {
-						fieldName := fmt.Sprintf("%s.%s", structType.Name(), *te.StructFieldName)
-						te.StructFieldName = &fieldName
-					} else {
-						fieldName := fmt.Sprintf("%s.%s", structType.Name(), field.Name)
-						te.StructFieldName = &fieldName
-					}
-					foundErr = te
-					continue
-				} else {
-					foundErr = err
-				}
-				continue
+			if newFieldValue.IsValid() {
+				_ = d.setDefaultValueIfConflicted(newFieldValue, structFieldMap)
+				fieldValue.Set(newFieldValue)
 			}
-			_ = d.setDefaultValueIfConflicted(newFieldValue, structFieldMap)
-			fieldValue.Set(newFieldValue)
+			if err != nil && foundErr == nil {
+				foundErr = structFieldError(err, structType.Name(), field.Name, true)
+			}
 			continue
 		}
 		v, exists := keyToNodeMap[structField.RenderName]
@@ -1423,21 +1437,12 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 			continue
 		}
 		newFieldValue, err := d.createDecodedNewValue(ctx, fieldValue.Type(), fieldValue, v)
-		if err != nil {
-			if foundErr != nil {
-				continue
-			}
-			var te *errors.TypeError
-			if errors.As(err, &te) {
-				fieldName := fmt.Sprintf("%s.%s", structType.Name(), field.Name)
-				te.StructFieldName = &fieldName
-				foundErr = te
-			} else {
-				foundErr = err
-			}
-			continue
+		if newFieldValue.IsValid() {
+			fieldValue.Set(newFieldValue)
 		}
-		fieldValue.Set(newFieldValue)
+		if err != nil && foundErr == nil {
+			foundErr = structFieldError(err, structType.Name(), field.Name, false)
+		}
 	}
 	if foundErr != nil {
 		return foundErr
@@ -1477,18 +1482,18 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 					node, exists := keyToNodeMap[structField.RenderName]
 					if exists {
 						// TODO: to make FieldError message cutomizable
-						return errors.ErrSyntax(
+						return validationError{errors.ErrSyntax(
 							fmt.Sprintf("%s", err),
 							d.getParentMapTokenIfExistsForValidationError(node.Type(), node.GetToken()),
-						)
+						)}
 					} else if t := src.GetToken(); t != nil && t.Prev != nil && t.Prev.Prev != nil {
 						// A missing required field will not be in the keyToNodeMap
 						// the error needs to be associated with the parent of the source node
-						return errors.ErrSyntax(fmt.Sprintf("%s", err), t.Prev.Prev)
+						return validationError{errors.ErrSyntax(fmt.Sprintf("%s", err), t.Prev.Prev)}
 					}
 				}
 			}
-			return err
+			return validationError{err}
 		}
 	}
 	return nil
@@ -1548,18 +1553,17 @@ func (d *Decoder) decodeArray(ctx context.Context, dst reflect.Value, src ast.No
 	var foundErr error
 	for iter.Next() {
 		v := iter.Value()
-		if elemType.Kind() == reflect.Ptr && v.Type() == ast.NullType {
-			// set nil value to pointer
-			arrayValue.Index(idx).Set(reflect.Zero(elemType))
-		} else {
+		if elemType.Kind() != reflect.Ptr || v.Type() != ast.NullType {
 			dstValue, err := d.createDecodedNewValue(ctx, elemType, reflect.Value{}, v)
-			if err != nil {
-				if foundErr == nil {
-					foundErr = err
-				}
+			if err != nil && foundErr == nil {
+				foundErr = err
+			}
+			if !dstValue.IsValid() {
 				continue
 			}
-			arrayValue.Index(idx).Set(dstValue)
+			if idx < arrayValue.Len() {
+				arrayValue.Index(idx).Set(dstValue)
+			}
 		}
 		idx++
 	}
@@ -1598,13 +1602,12 @@ func (d *Decoder) decodeSlice(ctx context.Context, dst reflect.Value, src ast.No
 			continue
 		}
 		dstValue, err := d.createDecodedNewValue(ctx, elemType, reflect.Value{}, v)
-		if err != nil {
-			if foundErr == nil {
-				foundErr = err
-			}
-			continue
+		if err != nil && foundErr == nil {
+			foundErr = err
 		}
-		sliceValue = reflect.Append(sliceValue, dstValue)
+		if dstValue.IsValid() {
+			sliceValue = reflect.Append(sliceValue, dstValue)
+		}
 	}
 	dst.Set(sliceValue)
 	if foundErr != nil {
@@ -1732,7 +1735,12 @@ func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node
 		value := mapIter.Value()
 		if key.IsMergeKey() {
 			if err := d.decodeMap(withMerge(ctx), dst, value); err != nil {
-				return err
+				if _, ok := err.(validationError); !ok {
+					return err
+				}
+				if foundErr == nil {
+					foundErr = err
+				}
 			}
 			iter := dst.MapRange()
 			for iter.Next() {
@@ -1968,7 +1976,7 @@ func (d *Decoder) decode(ctx context.Context, v reflect.Value) error {
 	if len(d.commentMaps) > d.streamIndex {
 		maps.Copy(d.toCommentMap, d.commentMaps[d.streamIndex])
 	}
-	if err := d.decodeValue(ctx, v.Elem(), body); err != nil {
+	if err := d.decodeInto(ctx, v.Elem(), body); err != nil {
 		return err
 	}
 	d.streamIndex++
@@ -2026,8 +2034,5 @@ func (d *Decoder) DecodeFromNodeContext(ctx context.Context, node ast.Node, v in
 	if _, err := d.nodeToValue(ctx, node); err != nil {
 		return err
 	}
-	if err := d.decodeValue(ctx, rv.Elem(), node); err != nil {
-		return err
-	}
-	return nil
+	return d.decodeInto(ctx, rv.Elem(), node)
 }

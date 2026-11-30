@@ -1448,6 +1448,23 @@ func (n *MappingValueNode) toString() string {
 			// implicit null value.
 			return fmt.Sprintf("%s%s:", space, n.Key.String())
 		}
+		if keyComment != nil {
+			// A line comment on the key means the value was written on a
+			// following line.
+			// Keep the comment after the colon and indent the value, so the
+			// comment does not end up between the key and the colon.
+			valueSpace := strings.Repeat(
+				" ", n.Value.GetToken().Position.Column-1,
+			)
+			return fmt.Sprintf(
+				"%s%s: %s\n%s%s",
+				space,
+				n.Key.stringWithoutComment(),
+				keyComment.String(),
+				valueSpace,
+				value,
+			)
+		}
 		return fmt.Sprintf("%s%s: %s", space, n.Key.String(), value)
 	} else if keyIndentLevel < valueIndentLevel && !n.IsFlowStyle {
 		valueStr := n.Value.String()

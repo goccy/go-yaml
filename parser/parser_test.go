@@ -1656,6 +1656,43 @@ a: #commentB
 # commentH
 `,
 		},
+		{
+			name: "key comment with scalar value on the next line",
+			yaml: `
+key: # comment
+  value
+`,
+		},
+		{
+			name: "key comment with quoted value on the next line",
+			yaml: `
+key: # comment
+  "quoted value"
+`,
+		},
+		{
+			name: "key comment with nested scalar value on the next line",
+			yaml: `
+top:
+  key: # comment
+    value
+`,
+		},
+		{
+			name: "key comment with literal value on the next line",
+			yaml: `
+key: # comment
+  |
+  text
+`,
+		},
+		{
+			name: "key comment inside a sequence entry",
+			yaml: `
+- key: # comment
+    value
+`,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

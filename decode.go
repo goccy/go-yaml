@@ -1793,12 +1793,13 @@ func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node
 	return nil
 }
 
+// fileToReader reads the whole file so no handle stays open after decoding.
 func (d *Decoder) fileToReader(file string) (io.Reader, error) {
-	reader, err := os.Open(file)
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
-	return reader, nil
+	return bytes.NewReader(data), nil
 }
 
 func (d *Decoder) isYAMLFile(file string) bool {

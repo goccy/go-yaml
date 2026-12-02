@@ -251,7 +251,8 @@ func createLineCommentTokenGroups(tokens []*Token) []*Token {
 		tk := tokens[i]
 		switch tk.Type() {
 		case token.CommentType:
-			if i > 0 && tokens[i-1].Line() == tk.Line() {
+			// The synthetic value for an empty block scalar can start at the comment's position.
+			if i > 0 && tokens[i-1].Line() == tk.Line() && tokens[i-1].RawToken().Origin != "" {
 				tokens[i-1].LineComment = tk.RawToken()
 			} else {
 				ret = append(ret, tk)

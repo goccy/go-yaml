@@ -1675,6 +1675,68 @@ a: #commentB
 	}
 }
 
+func TestCommentWithBlockAnchor(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		yaml string
+	}{
+		{
+			name: "mapping value",
+			yaml: `key:
+  config: &config
+# settings
+    val: ""
+`,
+		},
+		{
+			name: "sequence value",
+			yaml: `key:
+  - &config
+# settings
+    val: ""
+  - *config
+`,
+		},
+		{
+			name: "next mapping entry",
+			yaml: `key:
+  config: &config
+  # settings
+  fallback: *config
+`,
+		},
+		{
+			name: "next sequence entry",
+			yaml: `key:
+  - &config
+  # settings
+  - *config
+`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var expected any
+			if err := yaml.Unmarshal([]byte(test.yaml), &expected); err != nil {
+				t.Fatal(err)
+			}
+			file, err := parser.ParseBytes([]byte(test.yaml), parser.ParseComments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got any
+			if err := yaml.NodeToValue(file.Docs[0].Body, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, expected) {
+				t.Fatalf("expected %#v, got %#v", expected, got)
+			}
+			if rendered := file.String(); strings.Count(rendered, "# settings") != 1 {
+				t.Fatalf("expected comment once in %q", rendered)
+			}
+		})
+	}
+}
+
 func TestCommentWithNull(t *testing.T) {
 	t.Run("same line", func(t *testing.T) {
 		content := `

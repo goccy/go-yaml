@@ -747,24 +747,6 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return newNullNode(ctx, ctx.insertNullToken(colonTk))
 	}
 
-	if tk.Line() == keyLine && tk.GroupType() == TokenGroupAnchorName &&
-		ctx.nextToken().Column() == keyCol && p.isMapToken(ctx.nextToken()) {
-		// in this case,
-		// ----
-		// key: &anchor
-		// next
-		group := &TokenGroup{
-			Type:   TokenGroupAnchor,
-			Tokens: []*Token{tk, ctx.createImplicitNullToken(tk)},
-		}
-		anchor, err := p.parseAnchor(ctx.withGroup(group), group)
-		if err != nil {
-			return nil, err
-		}
-		ctx.goNext()
-		return anchor, nil
-	}
-
 	if tk.Column() <= keyCol && tk.GroupType() == TokenGroupAnchorName {
 		// key: <value does not defined>
 		// &anchor
@@ -784,22 +766,14 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return newNullNode(ctx, ctx.insertNullToken(colonTk))
 	}
 
-	if tk.Line() == keyLine && tk.GroupType() == TokenGroupAnchorName &&
-		ctx.nextToken().Column() < keyCol {
-		// in this case,
-		// ----
-		//   key: &anchor
-		// next
-		group := &TokenGroup{
-			Type:   TokenGroupAnchor,
-			Tokens: []*Token{tk, ctx.createImplicitNullToken(tk)},
+	if tk.Line() == keyLine && tk.GroupType() == TokenGroupAnchorName {
+		next := ctx.nextNotCommentToken()
+		if next == nil {
+			next = ctx.nextToken()
 		}
-		anchor, err := p.parseAnchor(ctx.withGroup(group), group)
-		if err != nil {
-			return nil, err
+		if next.Column() < keyCol || (next.Column() == keyCol && p.isMapToken(next)) {
+			return p.parseImplicitNullAnchor(ctx, tk)
 		}
-		ctx.goNext()
-		return anchor, nil
 	}
 
 	value, err := p.parseToken(ctx, ctx.currentToken())
@@ -841,6 +815,19 @@ func (p *parser) validateAnchorValueInMapOrSeq(value ast.Node, col int) error {
 		return errors.ErrSyntax("tag is not allowed in this context", tagTk)
 	}
 	return nil
+}
+
+func (p *parser) parseImplicitNullAnchor(ctx *context, tk *Token) (*ast.AnchorNode, error) {
+	group := &TokenGroup{
+		Type:   TokenGroupAnchor,
+		Tokens: []*Token{tk, ctx.createImplicitNullToken(tk)},
+	}
+	anchor, err := p.parseAnchor(ctx.withGroup(group), group)
+	if err != nil {
+		return nil, err
+	}
+	ctx.goNext()
+	return anchor, nil
 }
 
 func (p *parser) parseAnchor(ctx *context, g *TokenGroup) (*ast.AnchorNode, error) {
@@ -1146,24 +1133,6 @@ func (p *parser) parseSequenceValue(ctx *context, seqTk *Token) (ast.Node, error
 		return newNullNode(ctx, ctx.insertNullToken(seqTk))
 	}
 
-	if tk.Line() == seqLine && tk.GroupType() == TokenGroupAnchorName &&
-		ctx.nextToken().Column() == seqCol && ctx.nextToken().Type() == token.SequenceEntryType {
-		// in this case,
-		// ----
-		// - &anchor
-		// -
-		group := &TokenGroup{
-			Type:   TokenGroupAnchor,
-			Tokens: []*Token{tk, ctx.createImplicitNullToken(tk)},
-		}
-		anchor, err := p.parseAnchor(ctx.withGroup(group), group)
-		if err != nil {
-			return nil, err
-		}
-		ctx.goNext()
-		return anchor, nil
-	}
-
 	if tk.Column() <= seqCol && tk.GroupType() == TokenGroupAnchorName {
 		// - <value does not defined>
 		// &anchor
@@ -1183,22 +1152,14 @@ func (p *parser) parseSequenceValue(ctx *context, seqTk *Token) (ast.Node, error
 		return newNullNode(ctx, ctx.insertNullToken(seqTk))
 	}
 
-	if tk.Line() == seqLine && tk.GroupType() == TokenGroupAnchorName &&
-		ctx.nextToken().Column() < seqCol {
-		// in this case,
-		// ----
-		//   - &anchor
-		// next
-		group := &TokenGroup{
-			Type:   TokenGroupAnchor,
-			Tokens: []*Token{tk, ctx.createImplicitNullToken(tk)},
+	if tk.Line() == seqLine && tk.GroupType() == TokenGroupAnchorName {
+		next := ctx.nextNotCommentToken()
+		if next == nil {
+			next = ctx.nextToken()
 		}
-		anchor, err := p.parseAnchor(ctx.withGroup(group), group)
-		if err != nil {
-			return nil, err
+		if next.Column() < seqCol || (next.Column() == seqCol && next.Type() == token.SequenceEntryType) {
+			return p.parseImplicitNullAnchor(ctx, tk)
 		}
-		ctx.goNext()
-		return anchor, nil
 	}
 
 	value, err := p.parseToken(ctx, ctx.currentToken())

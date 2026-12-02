@@ -915,12 +915,16 @@ func (n *LiteralNode) GetValue() interface{} {
 
 // String literal to text
 func (n *LiteralNode) String() string {
-	origin := n.Value.GetToken().Origin
-	lit := strings.TrimRight(strings.TrimRight(origin, " "), "\n")
+	header := n.Start.Value
 	if n.Comment != nil {
-		return fmt.Sprintf("%s %s\n%s", n.Start.Value, n.Comment.String(), lit)
+		header = addCommentString(header, n.Comment)
 	}
-	return fmt.Sprintf("%s\n%s", n.Start.Value, lit)
+	origin := n.Value.GetToken().Origin
+	if origin == "" {
+		return header
+	}
+	lit := strings.TrimRight(strings.TrimRight(origin, " "), "\n")
+	return header + "\n" + lit
 }
 
 func (n *LiteralNode) stringWithoutComment() string {

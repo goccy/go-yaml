@@ -1603,6 +1603,30 @@ foo: > # comment
 `,
 		},
 		{
+			name: "comments after empty literal block",
+			yaml: `
+str: |-
+# 1
+# 2
+`,
+		},
+		{
+			name: "comments after empty folded block",
+			yaml: `
+str: > # block header
+# next property
+other: true # same line
+`,
+		},
+		{
+			name: "comments after empty literal sequence entry",
+			yaml: `
+- |
+# next entry
+- text
+`,
+		},
+		{
 			name: "unattached comment",
 			yaml: `
 # This comment is in its own document

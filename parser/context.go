@@ -141,6 +141,10 @@ func (c *context) addNullValueToken(tk *Token) *Token {
 }
 
 func (c *context) createImplicitNullToken(base *Token) *Token {
+	return newImplicitNullToken(base)
+}
+
+func newImplicitNullToken(base *Token) *Token {
 	pos := *(base.RawToken().Position)
 	pos.Column++
 	tk := token.New("null", " null", &pos)

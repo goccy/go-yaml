@@ -321,7 +321,7 @@ func createAnchorAndAliasTokenGroups(tokens []*Token) ([]*Token, error) {
 				ret = append(ret, &Token{
 					Group: &TokenGroup{
 						Type:   TokenGroupAnchor,
-						Tokens: []*Token{anchorName, createImplicitNullToken(tokens[i+1])},
+						Tokens: []*Token{anchorName, newImplicitNullToken(tokens[i+1])},
 					},
 				})
 				i++

@@ -1,6 +1,7 @@
 package yaml_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -226,5 +227,35 @@ map:
 				t.Fatalf("expected `%s` but actual `%s`", tc.ExpectedErr, err.Error())
 			}
 		})
+	}
+}
+
+func TestPreserveValidationErrors(t *testing.T) {
+	type config struct {
+		Name string `yaml:"name" validate:"required"`
+		Port int    `yaml:"port" validate:"gt=0"`
+	}
+
+	const input = "name: ''\nport: -1\n"
+	validate := yaml.Validator(validator.New())
+	var before, after config
+
+	legacy := yaml.UnmarshalWithOptions([]byte(input), &before, validate)
+	if _, ok := legacy.(*yaml.SyntaxError); !ok {
+		t.Fatalf("default error = %T, want *yaml.SyntaxError", legacy)
+	}
+
+	err := yaml.UnmarshalWithOptions([]byte(input), &after, validate, yaml.PreserveValidationErrors())
+	var syntax *yaml.SyntaxError
+	if !errors.As(err, &syntax) || syntax.Error() != legacy.Error() || err.Error() != legacy.Error() {
+		t.Fatalf("YAML diagnostic changed: got %v, want %v", err, legacy)
+	}
+
+	var fields validator.ValidationErrors
+	if !errors.As(err, &fields) {
+		t.Fatalf("could not recover validator errors from %v", err)
+	}
+	if len(fields) != 2 || fields[0].StructField() != "Name" || fields[1].StructField() != "Port" {
+		t.Fatalf("expected Name and Port validation errors; got %v", fields)
 	}
 }

@@ -51,6 +51,15 @@ func Validator(v StructValidator) DecodeOption {
 	}
 }
 
+// PreserveValidationErrors preserves the original error returned by [Validator]
+// alongside the YAML diagnostic, so callers can read it with errors.As.
+func PreserveValidationErrors() DecodeOption {
+	return func(d *Decoder) error {
+		d.keepValidationError = true
+		return nil
+	}
+}
+
 // Strict enable DisallowUnknownField
 func Strict() DecodeOption {
 	return func(d *Decoder) error {

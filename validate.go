@@ -11,3 +11,13 @@ type StructValidator interface {
 type FieldError interface {
 	StructField() string
 }
+
+// Keep the YAML diagnostic and the validator's original structured error.
+type validationError struct {
+	*SyntaxError
+	cause error
+}
+
+func (e *validationError) Unwrap() []error {
+	return []error{e.SyntaxError, e.cause}
+}

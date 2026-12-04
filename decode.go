@@ -39,6 +39,7 @@ type Decoder struct {
 	isRecursiveDir       bool
 	isResolvedReference  bool
 	validator            StructValidator
+	keepValidationError  bool
 	disallowUnknownField bool
 	allowedFieldPrefixes []string
 	allowDuplicateMapKey bool
@@ -1477,14 +1478,11 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 					node, exists := keyToNodeMap[structField.RenderName]
 					if exists {
 						// TODO: to make FieldError message cutomizable
-						return errors.ErrSyntax(
-							fmt.Sprintf("%s", err),
-							d.getParentMapTokenIfExistsForValidationError(node.Type(), node.GetToken()),
-						)
+						return d.validationError(err, d.getParentMapTokenIfExistsForValidationError(node.Type(), node.GetToken()))
 					} else if t := src.GetToken(); t != nil && t.Prev != nil && t.Prev.Prev != nil {
 						// A missing required field will not be in the keyToNodeMap
 						// the error needs to be associated with the parent of the source node
-						return errors.ErrSyntax(fmt.Sprintf("%s", err), t.Prev.Prev)
+						return d.validationError(err, t.Prev.Prev)
 					}
 				}
 			}
@@ -1492,6 +1490,14 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 		}
 	}
 	return nil
+}
+
+func (d *Decoder) validationError(err error, tk *token.Token) error {
+	syntax := errors.ErrSyntax(err.Error(), tk)
+	if !d.keepValidationError {
+		return syntax
+	}
+	return &validationError{SyntaxError: syntax, cause: err}
 }
 
 // getParentMapTokenIfExists if the NodeType is a container type such as MappingType or SequenceType,

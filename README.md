@@ -49,7 +49,7 @@ By the way, libraries such as [ghodss/yaml](https://github.com/ghodss/yaml) and 
   - [json.Unmarshaler](https://pkg.go.dev/encoding/json#Unmarshaler) style [unmarshaler](https://pkg.go.dev/github.com/goccy/go-yaml#BytesUnmarshaler)
   - Options for using `MarshalJSON` and `UnmarshalJSON` ([UseJSONMarshaler](https://pkg.go.dev/github.com/goccy/go-yaml#UseJSONMarshaler), [UseJSONUnmarshaler](https://pkg.go.dev/github.com/goccy/go-yaml#UseJSONUnmarshaler))
 - Pretty format for error notifications
-- Smart validation processing combined with [go-playground/validator](https://github.com/go-playground/validator)
+- Smart validation processing combined with [go-playground/validator](https://github.com/go-playground/validator). Pass `yaml.PreserveValidationErrors()` alongside `yaml.Validator(v)` to recover the original validator error with `errors.As` without losing the YAML diagnostic.
   - [example test code is here](https://github.com/goccy/go-yaml/blob/45889c98b0a0967240eb595a1bd6896e2f575106/testdata/validate_test.go#L12)
 - Allow referencing elements declared in another file via anchors
 

@@ -49,7 +49,7 @@ type Scanner struct {
 	isAlias                bool
 	isDirective            bool
 	startedFlowSequenceNum int
-	startedFlowMapNum      int
+	flowMapSequenceDepths  []int
 	indentState            IndentState
 	savedPos               *token.Position
 }
@@ -706,7 +706,7 @@ func (s *Scanner) scanTag(ctx *Context) (bool, error) {
 			ctx.clear()
 			return true, nil
 		case ',':
-			if s.startedFlowSequenceNum > 0 || s.startedFlowMapNum > 0 {
+			if s.startedFlowSequenceNum > 0 || len(s.flowMapSequenceDepths) > 0 {
 				value := ctx.source(ctx.idx-1, ctx.idx+idx)
 				ctx.addToken(token.Tag(value, string(ctx.obuf), s.pos()))
 				s.progressColumn(ctx, len([]rune(value))-1) // progress column before collect-entry for scanning it at scanFlowEntry function.
@@ -900,7 +900,7 @@ func (s *Scanner) isFlowMode() bool {
 	if s.startedFlowSequenceNum > 0 {
 		return true
 	}
-	if s.startedFlowMapNum > 0 {
+	if len(s.flowMapSequenceDepths) > 0 {
 		return true
 	}
 	return false
@@ -914,21 +914,21 @@ func (s *Scanner) scanFlowMapStart(ctx *Context) bool {
 	s.addBufferedTokenIfExists(ctx)
 	ctx.addOriginBuf('{')
 	ctx.addToken(token.MappingStart(string(ctx.obuf), s.pos()))
-	s.startedFlowMapNum++
+	s.flowMapSequenceDepths = append(s.flowMapSequenceDepths, s.startedFlowSequenceNum)
 	s.progressColumn(ctx, 1)
 	ctx.clear()
 	return true
 }
 
 func (s *Scanner) scanFlowMapEnd(ctx *Context) bool {
-	if s.startedFlowMapNum <= 0 {
+	if len(s.flowMapSequenceDepths) == 0 {
 		return false
 	}
 
 	s.addBufferedTokenIfExists(ctx)
 	ctx.addOriginBuf('}')
 	ctx.addToken(token.MappingEnd(string(ctx.obuf), s.pos()))
-	s.startedFlowMapNum--
+	s.flowMapSequenceDepths = s.flowMapSequenceDepths[:len(s.flowMapSequenceDepths)-1]
 	s.progressColumn(ctx, 1)
 	ctx.clear()
 	return true
@@ -963,7 +963,7 @@ func (s *Scanner) scanFlowArrayEnd(ctx *Context) bool {
 }
 
 func (s *Scanner) scanFlowEntry(ctx *Context, c rune) bool {
-	if s.startedFlowSequenceNum <= 0 && s.startedFlowMapNum <= 0 {
+	if s.startedFlowSequenceNum <= 0 && len(s.flowMapSequenceDepths) == 0 {
 		return false
 	}
 
@@ -980,14 +980,17 @@ func (s *Scanner) scanMapDelim(ctx *Context) (bool, error) {
 	if s.isDirective || s.isAnchor || s.isAlias {
 		return false, nil
 	}
-	if s.startedFlowMapNum <= 0 && nc != ' ' && nc != '\t' && !s.isNewLineChar(nc) && !ctx.isNextEOS() {
+	// An outer mapping does not make an adjacent colon a delimiter inside a sequence.
+	depths := s.flowMapSequenceDepths
+	inFlowMap := len(depths) > 0 && depths[len(depths)-1] == s.startedFlowSequenceNum
+	if !inFlowMap && nc != ' ' && nc != '\t' && !s.isNewLineChar(nc) && !ctx.isNextEOS() {
 		return false, nil
 	}
-	if s.startedFlowMapNum > 0 && nc == '/' {
+	if len(depths) > 0 && nc == '/' {
 		// like http://
 		return false, nil
 	}
-	if s.startedFlowMapNum > 0 {
+	if len(depths) > 0 {
 		tk := ctx.lastToken()
 		if tk != nil && tk.Type == token.MappingValueType {
 			return false, nil
@@ -1302,7 +1305,7 @@ func (s *Scanner) scanReservedChar(ctx *Context, c rune) error {
 }
 
 func (s *Scanner) scanTab(ctx *Context, c rune) error {
-	if s.startedFlowSequenceNum > 0 || s.startedFlowMapNum > 0 {
+	if s.startedFlowSequenceNum > 0 || len(s.flowMapSequenceDepths) > 0 {
 		// tabs character is allowed in flow mode.
 		return nil
 	}

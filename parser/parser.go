@@ -335,23 +335,41 @@ func (p *parser) parseFlowMap(ctx *context) (*ast.MappingNode, error) {
 
 	isFirst := true
 	for ctx.next() {
+		headComment := p.parseHeadComment(ctx)
+		if headComment != nil && ctx.isTokenNotFound() {
+			break
+		}
 		tk := ctx.currentToken()
-		if tk.Type() == token.MappingEndType {
+		if tk != nil && tk.Type() == token.MappingEndType {
+			setFlowMappingFootComment(node, headComment)
 			node.End = tk.RawToken()
 			break
 		}
 
 		var entryTk *Token
-		if tk.Type() == token.CollectEntryType {
+		if tk != nil && tk.Type() == token.CollectEntryType {
 			entryTk = tk
 			ctx.goNext()
+			afterCommaComment := p.parseHeadComment(ctx)
+			headComment = mergeCommentGroups(headComment, afterCommaComment)
+			if headComment != nil && ctx.isTokenNotFound() {
+				break
+			}
 		} else if !isFirst {
+			if tk == nil {
+				break
+			}
 			return nil, errors.ErrSyntax("',' or '}' must be specified", tk.RawToken())
 		}
 
-		if tk := ctx.currentToken(); tk.Type() == token.MappingEndType {
+		if tk := ctx.currentToken(); tk != nil && tk.Type() == token.MappingEndType {
 			// this case is here: "{ elem, }".
 			// In this case, ignore the last element and break mapping parsing.
+			if entryTk != nil && entryTk.LineComment != nil {
+				lineComment := ast.CommentGroup([]*token.Token{entryTk.LineComment})
+				headComment = mergeCommentGroups(lineComment, headComment)
+			}
+			setFlowMappingFootComment(node, headComment)
 			node.End = tk.RawToken()
 			break
 		}
@@ -363,6 +381,9 @@ func (p *parser) parseFlowMap(ctx *context) (*ast.MappingNode, error) {
 			if err != nil {
 				return nil, err
 			}
+			if err := setHeadComment(headComment, value); err != nil {
+				return nil, err
+			}
 			node.Values = append(node.Values, value)
 			ctx.goNext()
 		case TokenGroupMapKey:
@@ -372,13 +393,16 @@ func (p *parser) parseFlowMap(ctx *context) (*ast.MappingNode, error) {
 			}
 			ctx := ctx.withChild(p.mapKeyText(key))
 			colonTk := mapKeyTk.Group.Last()
-			if p.isFlowMapDelim(ctx.nextToken()) {
+			if p.isFlowMapDelim(ctx.nextNotCommentToken()) {
 				value, err := newNullNode(ctx, ctx.insertNullToken(colonTk))
 				if err != nil {
 					return nil, err
 				}
 				mapValue, err := newMappingValueNode(ctx, colonTk, entryTk, key, value)
 				if err != nil {
+					return nil, err
+				}
+				if err := setHeadComment(headComment, mapValue); err != nil {
 					return nil, err
 				}
 				node.Values = append(node.Values, mapValue)
@@ -396,10 +420,13 @@ func (p *parser) parseFlowMap(ctx *context) (*ast.MappingNode, error) {
 				if err != nil {
 					return nil, err
 				}
+				if err := setHeadComment(headComment, mapValue); err != nil {
+					return nil, err
+				}
 				node.Values = append(node.Values, mapValue)
 			}
 		default:
-			if !p.isFlowMapDelim(ctx.nextToken()) {
+			if !p.isFlowMapDelim(ctx.nextNotCommentToken()) {
 				errTk := mapKeyTk
 				if errTk == nil {
 					errTk = tk
@@ -416,6 +443,9 @@ func (p *parser) parseFlowMap(ctx *context) (*ast.MappingNode, error) {
 			}
 			mapValue, err := newMappingValueNode(ctx, mapKeyTk, entryTk, key, value)
 			if err != nil {
+				return nil, err
+			}
+			if err := setHeadComment(headComment, mapValue); err != nil {
 				return nil, err
 			}
 			node.Values = append(node.Values, mapValue)
@@ -1025,8 +1055,13 @@ func (p *parser) parseFlowSequence(ctx *context) (*ast.SequenceNode, error) {
 
 	isFirst := true
 	for ctx.next() {
+		headComment := p.parseHeadComment(ctx)
+		if ctx.isTokenNotFound() {
+			break
+		}
 		tk := ctx.currentToken()
 		if tk.Type() == token.SequenceEndType {
+			setFlowSequenceFootComment(node, headComment)
 			node.End = tk.RawToken()
 			break
 		}
@@ -1038,18 +1073,24 @@ func (p *parser) parseFlowSequence(ctx *context) (*ast.SequenceNode, error) {
 			}
 			entryTk = tk
 			ctx.goNext()
+			afterCommaComment := p.parseHeadComment(ctx)
+			headComment = mergeCommentGroups(headComment, afterCommaComment)
 		} else if !isFirst {
 			return nil, errors.ErrSyntax("',' or ']' must be specified", tk.RawToken())
 		}
 
+		if ctx.isTokenNotFound() {
+			break
+		}
 		if tk := ctx.currentToken(); tk.Type() == token.SequenceEndType {
 			// this case is here: "[ elem, ]".
 			// In this case, ignore the last element and break sequence parsing.
+			if entryTk != nil && entryTk.LineComment != nil {
+				lineComment := ast.CommentGroup([]*token.Token{entryTk.LineComment})
+				headComment = mergeCommentGroups(lineComment, headComment)
+			}
+			setFlowSequenceFootComment(node, headComment)
 			node.End = tk.RawToken()
-			break
-		}
-
-		if ctx.isTokenNotFound() {
 			break
 		}
 
@@ -1058,12 +1099,16 @@ func (p *parser) parseFlowSequence(ctx *context) (*ast.SequenceNode, error) {
 		if err != nil {
 			return nil, err
 		}
-		node.Values = append(node.Values, value)
-		seqEntry := ast.SequenceEntry(entryTk.RawToken(), value, nil)
+		seqEntry := ast.SequenceEntry(entryTk.RawToken(), value, headComment)
 		if err := setLineComment(ctx, seqEntry, entryTk); err != nil {
 			return nil, err
 		}
 		seqEntry.SetPath(ctx.path)
+		if headComment != nil {
+			headComment.SetPath(ctx.path)
+		}
+		node.ValueHeadComments = append(node.ValueHeadComments, headComment)
+		node.Values = append(node.Values, value)
 		node.Entries = append(node.Entries, seqEntry)
 
 		isFirst = false
@@ -1327,4 +1372,39 @@ func (p *parser) parseFootComment(ctx *context, col int) *ast.CommentGroupNode {
 		return nil
 	}
 	return ast.CommentGroup(tks)
+}
+
+func mergeCommentGroups(a, b *ast.CommentGroupNode) *ast.CommentGroupNode {
+	if a == nil {
+		return b
+	}
+	if b == nil {
+		return a
+	}
+	a.Comments = append(a.Comments, b.Comments...)
+	return a
+}
+
+func setFlowSequenceFootComment(node *ast.SequenceNode, cm *ast.CommentGroupNode) {
+	if cm == nil {
+		return
+	}
+	if len(node.Values) != 0 {
+		cm.SetPath(node.Values[len(node.Values)-1].GetPath())
+	} else {
+		cm.SetPath(node.GetPath())
+	}
+	node.FootComment = cm
+}
+
+func setFlowMappingFootComment(node *ast.MappingNode, cm *ast.CommentGroupNode) {
+	if cm == nil {
+		return
+	}
+	if len(node.Values) != 0 {
+		cm.SetPath(node.Values[len(node.Values)-1].Key.GetPath())
+	} else {
+		cm.SetPath(node.GetPath())
+	}
+	node.FootComment = cm
 }

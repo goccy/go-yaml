@@ -1244,12 +1244,56 @@ func (n *MappingNode) AddColumn(col int) {
 	}
 }
 
-func (n *MappingNode) flowStyleString(commentMode bool) string {
-	values := []string{}
-	for _, value := range n.Values {
-		values = append(values, strings.TrimLeft(value.String(), " "))
+func (n *MappingNode) hasFlowComments(commentMode bool) bool {
+	if !commentMode {
+		return false
 	}
-	mapText := fmt.Sprintf("{%s}", strings.Join(values, ", "))
+	if n.FootComment != nil {
+		return true
+	}
+	for _, value := range n.Values {
+		if value.Comment != nil || value.FootComment != nil || hasInlineOrFlowComment(value.Key) || hasInlineOrFlowComment(value.Value) {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *MappingNode) flowStyleString(commentMode bool) string {
+	if !n.hasFlowComments(commentMode) {
+		values := []string{}
+		for _, value := range n.Values {
+			values = append(values, strings.TrimLeft(value.String(), " "))
+		}
+		mapText := fmt.Sprintf("{%s}", strings.Join(values, ", "))
+		if commentMode && n.Comment != nil {
+			return addCommentString(mapText, n.Comment)
+		}
+		return mapText
+	}
+
+	endCol := flowEndColumn(n.End, n.Start)
+	elemCol := endCol + 2
+	elemIndent := strings.Repeat(" ", elemCol)
+	endIndent := strings.Repeat(" ", endCol)
+	lines := []string{}
+	for i, value := range n.Values {
+		if value.Comment != nil {
+			lines = append(lines, value.Comment.StringWithSpace(elemCol))
+		}
+		kvStr := strings.TrimLeft(value.toString(), " ")
+		if i < len(n.Values)-1 {
+			kvStr = appendFlowComma(kvStr, value.Value, nil)
+		}
+		lines = append(lines, elemIndent+kvStr)
+		if value.FootComment != nil {
+			lines = append(lines, value.FootComment.StringWithSpace(elemCol))
+		}
+	}
+	if n.FootComment != nil {
+		lines = append(lines, n.FootComment.StringWithSpace(elemCol))
+	}
+	mapText := fmt.Sprintf("{\n%s\n%s}", strings.Join(lines, "\n"), endIndent)
 	if commentMode && n.Comment != nil {
 		return addCommentString(mapText, n.Comment)
 	}
@@ -1279,7 +1323,7 @@ func (n *MappingNode) blockStyleString(commentMode bool) string {
 
 // String mapping values to text
 func (n *MappingNode) String() string {
-	if len(n.Values) == 0 {
+	if len(n.Values) == 0 && !(n.IsFlowStyle && n.FootComment != nil) {
 		if n.Comment != nil {
 			return addCommentString("{}", n.Comment)
 		}
@@ -1618,12 +1662,117 @@ func (n *SequenceNode) AddColumn(col int) {
 	}
 }
 
-func (n *SequenceNode) flowStyleString() string {
-	values := []string{}
-	for _, value := range n.Values {
-		values = append(values, value.String())
+func flowEndColumn(end, start *token.Token) int {
+	if end != nil && end.Position != nil && end.Position.Column > 0 {
+		return end.Position.Column - 1
 	}
-	seqText := fmt.Sprintf("[%s]", strings.Join(values, ", "))
+	if start != nil && start.Position != nil && start.Position.Column > 0 {
+		return start.Position.Column - 1
+	}
+	return 0
+}
+
+func hasInlineOrFlowComment(node Node) bool {
+	if node == nil {
+		return false
+	}
+	switch v := node.(type) {
+	case *SequenceNode:
+		return v.Comment != nil || (v.IsFlowStyle && v.hasFlowComments())
+	case *MappingNode:
+		return v.Comment != nil || (v.IsFlowStyle && v.hasFlowComments(true))
+	case *MappingValueNode:
+		return v.Comment != nil || v.FootComment != nil || hasInlineOrFlowComment(v.Key) || hasInlineOrFlowComment(v.Value)
+	case *AnchorNode:
+		return v.Comment != nil || hasInlineOrFlowComment(v.Value)
+	case *AliasNode:
+		return v.Comment != nil
+	case *TagNode:
+		return v.Comment != nil || hasInlineOrFlowComment(v.Value)
+	default:
+		return node.GetComment() != nil
+	}
+}
+
+func appendFlowComma(s string, node Node, entryComment *CommentGroupNode) string {
+	if entryComment != nil {
+		return fmt.Sprintf("%s, %s", s, entryComment.String())
+	}
+	if node != nil {
+		if cm := node.GetComment(); cm != nil {
+			suffix := " " + cm.String()
+			if strings.HasSuffix(s, suffix) {
+				return strings.TrimSuffix(s, suffix) + "," + suffix
+			}
+		}
+	}
+	return s + ","
+}
+
+func (n *SequenceNode) hasFlowComments() bool {
+	if n.FootComment != nil {
+		return true
+	}
+	for _, hc := range n.ValueHeadComments {
+		if hc != nil {
+			return true
+		}
+	}
+	for _, entry := range n.Entries {
+		if entry != nil && (entry.HeadComment != nil || entry.LineComment != nil) {
+			return true
+		}
+	}
+	for _, value := range n.Values {
+		if hasInlineOrFlowComment(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *SequenceNode) flowStyleString() string {
+	if !n.hasFlowComments() {
+		values := []string{}
+		for _, value := range n.Values {
+			values = append(values, value.String())
+		}
+		seqText := fmt.Sprintf("[%s]", strings.Join(values, ", "))
+		if n.Comment != nil {
+			return addCommentString(seqText, n.Comment)
+		}
+		return seqText
+	}
+
+	endCol := flowEndColumn(n.End, n.Start)
+	elemCol := endCol + 2
+	elemIndent := strings.Repeat(" ", elemCol)
+	endIndent := strings.Repeat(" ", endCol)
+	lines := []string{}
+	for i, value := range n.Values {
+		var hc *CommentGroupNode
+		if len(n.ValueHeadComments) == len(n.Values) && n.ValueHeadComments[i] != nil {
+			hc = n.ValueHeadComments[i]
+		} else if len(n.Entries) == len(n.Values) && n.Entries[i] != nil && n.Entries[i].HeadComment != nil {
+			hc = n.Entries[i].HeadComment
+		}
+		if hc != nil {
+			lines = append(lines, hc.StringWithSpace(elemCol))
+		}
+		valStr := value.String()
+		if i < len(n.Values)-1 {
+			var entryComment *CommentGroupNode
+			if len(n.Entries) > i+1 && n.Entries[i+1] != nil {
+				entryComment = n.Entries[i+1].LineComment
+			}
+			valStr = appendFlowComma(valStr, value, entryComment)
+		}
+		lines = append(lines, elemIndent+valStr)
+	}
+	if n.FootComment != nil {
+		lines = append(lines, n.FootComment.StringWithSpace(elemCol))
+	}
+	seqText := fmt.Sprintf("[\n%s\n%s]", strings.Join(lines, "\n"), endIndent)
 	if n.Comment != nil {
 		return addCommentString(seqText, n.Comment)
 	}

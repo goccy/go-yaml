@@ -361,8 +361,11 @@ func (f *Formatter) formatMapping(n *ast.MappingNode) string {
 		ret += f.formatMappingValue(value)
 	}
 	if n.IsFlowStyle {
+		ret += f.formatCommentGroup(n.FootComment)
 		ret += f.origin(n.End)
 		ret += f.formatCommentGroup(n.Comment)
+	} else {
+		ret += f.formatCommentGroup(n.FootComment)
 	}
 	return ret
 }
@@ -387,14 +390,19 @@ func (f *Formatter) formatSequence(n *ast.SequenceNode) string {
 		ret += f.formatNode(entry)
 	}
 	if n.IsFlowStyle {
+		ret += f.formatCommentGroup(n.FootComment)
 		ret += f.origin(n.End)
 		ret += f.formatCommentGroup(n.Comment)
+	} else {
+		ret += f.formatCommentGroup(n.FootComment)
 	}
-	ret += f.formatCommentGroup(n.FootComment)
 	return ret
 }
 
 func (f *Formatter) formatSequenceEntry(n *ast.SequenceEntryNode) string {
+	if n.Start != nil && n.Start.Type == token.CollectEntryType {
+		return f.origin(n.Start) + f.formatCommentGroup(n.LineComment) + f.formatCommentGroup(n.HeadComment) + f.formatNode(n.Value)
+	}
 	return f.formatCommentGroup(n.HeadComment) + f.origin(n.Start) + f.formatCommentGroup(n.LineComment) + f.formatNode(n.Value)
 }
 

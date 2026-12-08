@@ -1675,6 +1675,252 @@ a: #commentB
 	}
 }
 
+func TestFlowComment(t *testing.T) {
+	tests := []struct {
+		name     string
+		yaml     string
+		expected string
+	}{
+		{
+			name:     "flow sequence head comment",
+			yaml:     "arr: [\n# \n\t1,\n]\n",
+			expected: "\narr: [\n  # \n  1\n]\n",
+		},
+		{
+			name: "flow sequence foot comment after comma",
+			yaml: "arr: [\n\t1,\n#\n]\n",
+			expected: `
+arr: [
+  1
+  #
+]
+`,
+		},
+		{
+			name: "flow sequence foot comment without comma",
+			yaml: "arr: [\n\t1\n#\n]\n",
+			expected: `
+arr: [
+  1
+  #
+]
+`,
+		},
+		{
+			name: "flow sequence multiple elements with comments",
+			yaml: `
+arr: [
+  # first
+  1,
+  # second
+  2,
+  # trailing
+]
+`,
+			expected: `
+arr: [
+  # first
+  1,
+  # second
+  2
+  # trailing
+]
+`,
+		},
+		{
+			name: "flow sequence empty with comment",
+			yaml: `
+arr: [
+  # empty
+]
+`,
+			expected: `
+arr: [
+  # empty
+]
+`,
+		},
+		{
+			name: "nested flow sequence with comments and line comment",
+			yaml: `
+root:
+  arr: [
+    # head
+    1,
+    # foot
+  ] # end comment
+`,
+			expected: `
+root:
+  arr: [
+    # head
+    1
+    # foot
+  ] # end comment
+`,
+		},
+		{
+			name: "flow map head and foot comments",
+			yaml: `
+m: {
+  # head
+  a: 1,
+  # mid
+  b: 2,
+  # foot
+}
+`,
+			expected: `
+m: {
+  # head
+  a: 1,
+  # mid
+  b: 2
+  # foot
+}
+`,
+		},
+		{
+			name: "flow map foot comment without comma",
+			yaml: `
+m: {
+  a: 1
+  # foot
+}
+`,
+			expected: `
+m: {
+  a: 1
+  # foot
+}
+`,
+		},
+		{
+			name: "flow map empty with comment",
+			yaml: `
+m: {
+  # empty
+}
+`,
+			expected: `
+m: {
+  # empty
+}
+`,
+		},
+		{
+			name: "flow map comment between key and value",
+			yaml: `
+m: {
+  a:
+    # value comment
+    1,
+}
+`,
+			expected: `
+m: {
+  a: 1 # value comment
+}
+`,
+		},
+		{
+			name: "flow sequence with line comment on comma and nested flow containers",
+			yaml: `
+arr: [
+  1, # first line comment
+  {
+    # key comment
+    a: 1,
+  },
+  [
+    # inner seq comment
+    2,
+  ], # inner end comment
+  3, # trailing comma comment
+]
+`,
+			expected: `
+arr: [
+  1, # first line comment
+  {
+    # key comment
+    a: 1
+  },
+  [
+    # inner seq comment
+    2
+  ], # inner end comment
+  3
+  # trailing comma comment
+]
+`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f, err := parser.ParseBytes([]byte(test.yaml), parser.ParseComments)
+			if err != nil {
+				t.Fatalf("%+v", err)
+			}
+			got := "\n" + f.String()
+			if test.expected != got {
+				t.Fatalf("expected:%s\ngot:%s", test.expected, got)
+			}
+			if _, err := parser.ParseBytes([]byte(f.String()), parser.ParseComments); err != nil {
+				t.Fatalf("re-parse failed: %+v\noutput:\n%s", err, f.String())
+			}
+		})
+	}
+}
+
+func TestFlowCommentDecodeAndFormat(t *testing.T) {
+	src := `
+arr: [
+  # head
+  1,
+  # mid
+  2,
+  # foot
+]
+m: {
+  # mhead
+  a: 10,
+  # mfoot
+}
+`
+	var raw struct {
+		Arr yaml.RawMessage `yaml:"arr"`
+		M   yaml.RawMessage `yaml:"m"`
+	}
+	cm := yaml.CommentMap{}
+	if err := yaml.UnmarshalWithOptions([]byte(src), &raw, yaml.CommentToMap(cm)); err != nil {
+		t.Fatalf("%+v", err)
+	}
+	var arr []int
+	if err := yaml.Unmarshal(raw.Arr, &arr); err != nil {
+		t.Fatalf("failed to unmarshal formatted flow sequence %q: %+v", string(raw.Arr), err)
+	}
+	if !reflect.DeepEqual(arr, []int{1, 2}) {
+		t.Fatalf("unexpected arr: %v", arr)
+	}
+	var m map[string]int
+	if err := yaml.Unmarshal(raw.M, &m); err != nil {
+		t.Fatalf("failed to unmarshal formatted flow map %q: %+v", string(raw.M), err)
+	}
+	if !reflect.DeepEqual(m, map[string]int{"a": 10}) {
+		t.Fatalf("unexpected m: %v", m)
+	}
+	if got := cm["$.arr[0]"]; len(got) != 1 || len(got[0].Texts) != 1 || got[0].Texts[0] != " head" {
+		t.Fatalf("unexpected comment for $.arr[0]: %+v", got)
+	}
+	if got := cm["$.arr[1]"]; len(got) != 2 {
+		t.Fatalf("unexpected comments for $.arr[1]: %+v", got)
+	}
+	if got := cm["$.m.a"]; len(got) != 2 {
+		t.Fatalf("unexpected comments for $.m.a: %+v", got)
+	}
+}
+
 func TestCommentWithNull(t *testing.T) {
 	t.Run("same line", func(t *testing.T) {
 		content := `

@@ -1323,7 +1323,7 @@ func (n *MappingNode) blockStyleString(commentMode bool) string {
 
 // String mapping values to text
 func (n *MappingNode) String() string {
-	if len(n.Values) == 0 && !(n.IsFlowStyle && n.FootComment != nil) {
+	if len(n.Values) == 0 && (!n.IsFlowStyle || n.FootComment == nil) {
 		if n.Comment != nil {
 			return addCommentString("{}", n.Comment)
 		}

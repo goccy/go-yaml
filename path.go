@@ -441,7 +441,7 @@ func (b *PathBuilder) child(name string) *PathBuilder {
 
 // Child add '.name' to current path.
 func (b *PathBuilder) Child(name string) *PathBuilder {
-	return b.child(b.normalizeSelectorName(name))
+	return b.child(name)
 }
 
 // Index add '[idx]' to current path.

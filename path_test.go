@@ -50,6 +50,43 @@ func TestPathBuilder(t *testing.T) {
 	}
 }
 
+func TestPathBuilder_ReservedKeyword(t *testing.T) {
+	src := `
+a.b: 1
+c.d's: 2
+`
+	t.Run("Read", func(t *testing.T) {
+		path := builder().Root().Child("c.d's").Build()
+		var v interface{}
+		if err := path.Read(strings.NewReader(src), &v); err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if v != uint64(2) {
+			t.Fatalf("failed to get value. expected:[2] but got:[%v]", v)
+		}
+	})
+	t.Run("Replace", func(t *testing.T) {
+		file, err := parser.ParseBytes([]byte(src), 0)
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		node, err := yaml.ValueToNode(3)
+		if err != nil {
+			t.Fatalf("%+v", err)
+		}
+		if err := builder().Root().Child("a.b").Build().ReplaceWithNode(file, node); err != nil {
+			t.Fatalf("%+v", err)
+		}
+		expected := `
+a.b: 3
+c.d's: 2
+`
+		if actual := "\n" + file.String(); actual != expected {
+			t.Fatalf("expected: %q. but got %q", expected, actual)
+		}
+	})
+}
+
 func TestPath(t *testing.T) {
 	yml := `
 store:

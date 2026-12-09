@@ -320,6 +320,16 @@ a.b.c:
 			expected: uint64(10),
 		},
 		{
+			name: "escaped quote followed by child",
+			path: `$.foo.'bar.baz\'s value'.hoge`,
+			src: `
+foo:
+  bar.baz's value:
+    hoge: 10
+`,
+			expected: uint64(10),
+		},
+		{
 			name:     "directly use white space",
 			path:     `$.a  b`,
 			src:      `a  b: 10`,

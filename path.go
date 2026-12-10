@@ -36,18 +36,20 @@ func PathString(s string) (*Path, error) {
 			builder = builder.Root()
 			cursor++
 		case '.':
-			b, buf, c, err := parsePathDot(builder, buf, cursor)
+			b, newBuf, c, err := parsePathDot(builder, buf, cursor)
 			if err != nil {
 				return nil, err
 			}
+			buf = newBuf
 			length = len(buf)
 			builder = b
 			cursor = c
 		case '[':
-			b, buf, c, err := parsePathIndex(builder, buf, cursor)
+			b, newBuf, c, err := parsePathIndex(builder, buf, cursor)
 			if err != nil {
 				return nil, err
 			}
+			buf = newBuf
 			length = len(buf)
 			builder = b
 			cursor = c

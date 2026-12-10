@@ -681,15 +681,12 @@ func (e *Encoder) isTagAndMapNode(node ast.Node) bool {
 
 func (e *Encoder) encodeMap(ctx context.Context, value reflect.Value, column int) (ast.Node, error) {
 	node := ast.Mapping(token.New("", "", e.pos(column)), e.isFlowStyle)
-	keys := make([]interface{}, len(value.MapKeys()))
-	for i, k := range value.MapKeys() {
-		keys[i] = k.Interface()
-	}
+	keys := value.MapKeys()
 	sort.Slice(keys, func(i, j int) bool {
-		return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j])
+		return fmt.Sprint(keys[i].Interface()) < fmt.Sprint(keys[j].Interface())
 	})
-	for _, key := range keys {
-		k := reflect.ValueOf(key)
+	for _, k := range keys {
+		key := k.Interface()
 		v := value.MapIndex(k)
 		encoded, err := e.encodeValue(ctx, v, column)
 		if err != nil {
@@ -713,7 +710,7 @@ func (e *Encoder) encodeMap(ctx context.Context, value reflect.Value, column int
 			encoded = anchorNode
 		}
 
-		kn, err := e.encodeValue(ctx, reflect.ValueOf(key), column)
+		kn, err := e.encodeValue(ctx, k, column)
 		keyNode, ok := kn.(ast.MapKeyNode)
 		if !ok || err != nil {
 			keyNode = e.encodeString(fmt.Sprint(key), column)

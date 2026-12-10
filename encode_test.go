@@ -2213,3 +2213,41 @@ func TestEncodeQuestionSpacePlainScalar(t *testing.T) {
 		})
 	}
 }
+
+func TestEncodeQuestionSpacePlainScalarKeyAndSequence(t *testing.T) {
+	// Map keys and sequence entries go through the same quoting check as
+	// values. Left plain, the key "? x" is read back as an explicit key "x"
+	// without any error, and the entry "- ? x" does not unmarshal.
+	t.Run("map key", func(t *testing.T) {
+		encoded, err := yaml.Marshal(map[string]string{"? x": "v"})
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		if want := "\"? x\": v\n"; string(encoded) != want {
+			t.Fatalf("encoded:\n got: %q\nwant: %q", encoded, want)
+		}
+		var decoded map[string]string
+		if err := yaml.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("Unmarshal: %v", err)
+		}
+		if want := map[string]string{"? x": "v"}; !reflect.DeepEqual(decoded, want) {
+			t.Fatalf("roundtrip: got %v want %v", decoded, want)
+		}
+	})
+	t.Run("sequence entry", func(t *testing.T) {
+		encoded, err := yaml.Marshal([]string{"? x"})
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		if want := "- \"? x\"\n"; string(encoded) != want {
+			t.Fatalf("encoded:\n got: %q\nwant: %q", encoded, want)
+		}
+		var decoded []string
+		if err := yaml.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("Unmarshal: %v", err)
+		}
+		if want := []string{"? x"}; !reflect.DeepEqual(decoded, want) {
+			t.Fatalf("roundtrip: got %v want %v", decoded, want)
+		}
+	})
+}

@@ -879,6 +879,14 @@ func TestInvalidPath(t *testing.T) {
 			name: "missing root with recursive",
 			path: "..foo",
 		},
+		{
+			name: "unterminated index",
+			path: "$.foo[0",
+		},
+		{
+			name: "unterminated index all",
+			path: "$.foo[*",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

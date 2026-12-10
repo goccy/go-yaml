@@ -138,6 +138,21 @@ func TestIsNeedQuoted(t *testing.T) {
 		"~",
 		"-",
 		"- --foo",
+		// spellings of the YAML infinity and NaN float values.
+		".inf",
+		".Inf",
+		".INF",
+		"+.inf",
+		"-.inf",
+		".nan",
+		".NaN",
+		".NAN",
+		"+.nan",
+		"-.nan",
+		// a tab is not allowed as content of a plain scalar.
+		"\t",
+		"a\tb",
+		"trailing tab\t",
 	}
 	for i, test := range needQuotedTests {
 		if !token.IsNeedQuoted(test) {

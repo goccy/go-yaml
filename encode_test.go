@@ -2177,3 +2177,30 @@ a: &anc !mytag
 func ptr[T any](v T) *T {
 	return &v
 }
+
+func TestEncoderQuotesStringsThatWouldNotRoundTrip(t *testing.T) {
+	// A value that is emitted without quotes but is read back as another value
+	// (or with characters stripped) is silently corrupted, so yaml.Marshal has
+	// to produce a document that yaml.Unmarshal reads back as the same string.
+	tests := []string{
+		".inf", ".Inf", ".INF", "+.inf", "-.inf",
+		".nan", ".NaN", ".NAN", "+.nan", "-.nan",
+		"\t", "a\tb", "tab\there",
+	}
+	for i, tt := range tests {
+		t.Run(fmt.Sprintf("case%d", i), func(t *testing.T) {
+			src := map[string]string{"k": tt}
+			out, err := yaml.Marshal(src)
+			if err != nil {
+				t.Fatalf("marshal %q: %v", tt, err)
+			}
+			var got map[string]string
+			if err := yaml.Unmarshal(out, &got); err != nil {
+				t.Fatalf("unmarshal %q: %v", string(out), err)
+			}
+			if got["k"] != tt {
+				t.Fatalf("round trip of %q: got %q from %q", tt, got["k"], string(out))
+			}
+		})
+	}
+}

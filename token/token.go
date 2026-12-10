@@ -674,6 +674,20 @@ func isTimestamp(value string) bool {
 	return false
 }
 
+// isFloatSpecial reports whether the value is one of the spellings of the YAML
+// infinity and NaN float values (see https://yaml.org/type/float.html).
+// strconv.ParseFloat does not accept the leading dot, so isNumber misses them.
+func isFloatSpecial(value string) bool {
+	if len(value) > 0 && (value[0] == '-' || value[0] == '+') {
+		value = value[1:]
+	}
+	switch strings.ToLower(value) {
+	case ".inf", ".nan":
+		return true
+	}
+	return false
+}
+
 // IsNeedQuoted checks whether the value needs quote for passed string or not
 func IsNeedQuoted(value string) bool {
 	if value == "" {
@@ -683,6 +697,9 @@ func IsNeedQuoted(value string) bool {
 		return true
 	}
 	if isNumber(value) {
+		return true
+	}
+	if isFloatSpecial(value) {
 		return true
 	}
 	if value == "-" {
@@ -703,7 +720,7 @@ func IsNeedQuoted(value string) bool {
 	}
 	for i, c := range value {
 		switch c {
-		case '#', '\\':
+		case '#', '\\', '\t':
 			return true
 		case ':', '-':
 			if i+1 < len(value) && value[i+1] == ' ' {

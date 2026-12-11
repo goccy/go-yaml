@@ -3615,6 +3615,50 @@ func TestMapKeyCustomUnmarshaler(t *testing.T) {
 	}
 }
 
+func TestStringMapKeySpelling(t *testing.T) {
+	t.Run("numeric scalars", func(t *testing.T) {
+		var got map[string]string
+		if err := yaml.Unmarshal([]byte("0x1F: a\n007: b\n1.0: c\n"), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"0x1F": "a", "007": "b", "1.0": "c"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("decoded map = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("distinct spellings", func(t *testing.T) {
+		var got map[TestString]string
+		if err := yaml.Unmarshal([]byte("0: a\n00: b\n1: c\n1.0: d\n"), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[TestString]string{"0": "a", "00": "b", "1": "c", "1.0": "d"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("decoded map = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("explicit key", func(t *testing.T) {
+		var got map[string]string
+		if err := yaml.Unmarshal([]byte("? 0x1F\n: a\n"), &got); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{"0x1F": "a"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("decoded map = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("integer key control", func(t *testing.T) {
+		var got map[int]string
+		if err := yaml.Unmarshal([]byte("0x1F: a\n"), &got); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[int]string{31: "a"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("decoded map = %#v, want %#v", got, want)
+		}
+	})
+}
+
 type bytesUnmershalerWithMapAlias struct{}
 
 func (*bytesUnmershalerWithMapAlias) UnmarshalYAML(b []byte) error {

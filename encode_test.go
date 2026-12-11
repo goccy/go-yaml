@@ -2177,3 +2177,32 @@ a: &anc !mytag
 func ptr[T any](v T) *T {
 	return &v
 }
+
+func TestEncoder_QuoteYAML11ValueIndicator(t *testing.T) {
+	type T struct {
+		Field string `yaml:"field"`
+	}
+	tests := []struct {
+		name     string
+		value    interface{}
+		expected string
+	}{
+		{name: "standalone", value: "=", expected: `"="`},
+		{name: "map value", value: map[string]string{"key": "="}, expected: `key: "="`},
+		{name: "struct field value", value: T{Field: "="}, expected: `field: "="`},
+		{name: "map key", value: map[string]string{"=": "value"}, expected: `"=": value`},
+		{name: "sequence value", value: []string{"="}, expected: `- "="`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, err := yaml.Marshal(tt.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.TrimSuffix(string(b), "\n")
+			if got != tt.expected {
+				t.Fatalf("failed to encode: got = %s, expected = %s", got, tt.expected)
+			}
+		})
+	}
+}

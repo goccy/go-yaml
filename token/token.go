@@ -688,6 +688,12 @@ func IsNeedQuoted(value string) bool {
 	if value == "-" {
 		return true
 	}
+	// "=" is the YAML 1.1 value indicator (tag:yaml.org,2002:value).
+	// Quote it so that YAML 1.1 parsers don't resolve it to the special value tag.
+	// Only the exact "=" scalar has that meaning, so "=a" or "a=b" stay unquoted.
+	if value == "=" {
+		return true
+	}
 	first := value[0]
 	switch first {
 	case '*', '&', '[', '{', '}', ']', ',', '!', '|', '>', '%', '\'', '"', '@', ' ', '`', ':':

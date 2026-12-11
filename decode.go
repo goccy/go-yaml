@@ -1709,6 +1709,18 @@ func (d *Decoder) decodeMapSlice(ctx context.Context, dst *MapSlice, src ast.Nod
 	return nil
 }
 
+func numericKeyText(node ast.Node) (string, bool) {
+	if key, ok := node.(*ast.MappingKeyNode); ok {
+		node = key.Value
+	}
+	switch node.(type) {
+	case *ast.IntegerNode, *ast.FloatNode, *ast.InfinityNode, *ast.NanNode:
+		return node.GetToken().Value, true
+	default:
+		return "", false
+	}
+}
+
 func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node) error {
 	d.stepIn()
 	defer d.stepOut()
@@ -1749,6 +1761,9 @@ func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node
 			if err := d.decodeByUnmarshaler(ctx, k, key); err != nil {
 				return err
 			}
+		} else if text, ok := numericKeyText(key); keyType.Kind() == reflect.String && ok {
+			// Preserve the spelling of numeric scalars when the destination key is a string.
+			k.SetString(text)
 		} else {
 			keyVal, err := d.createDecodedNewValue(ctx, keyType, reflect.Value{}, key)
 			if err != nil {

@@ -1225,8 +1225,9 @@ func (s *Scanner) scanMapKey(ctx *Context) bool {
 		return false
 	}
 
-	nc := ctx.nextChar()
-	if nc != ' ' && nc != '\t' {
+	switch ctx.nextChar() {
+	case ' ', '\t', '\n', '\r':
+	default:
 		return false
 	}
 

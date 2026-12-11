@@ -1878,6 +1878,25 @@ c: true
 	t.Logf("%s", yaml.FormatError(err, true, true))
 }
 
+func TestDecoder_ExplicitKeyOnNextLine(t *testing.T) {
+	for _, input := range []string{"?\n\"", "?\n'", "?\n[", "?\n{", "?\r\n\""} {
+		t.Run(strconv.Quote(input), func(t *testing.T) {
+			var value any
+			if err := yaml.Unmarshal([]byte(input), &value); err == nil {
+				t.Fatalf("accepted malformed explicit key as %#v", value)
+			}
+		})
+	}
+
+	var value map[string]string
+	if err := yaml.Unmarshal([]byte("?\n  \"key\"\n: value\n"), &value); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(value, map[string]string{"key": "value"}) {
+		t.Fatalf("unexpected mapping: %#v", value)
+	}
+}
+
 func TestDecoder_InvalidCases(t *testing.T) {
 	const src = `---
 a:

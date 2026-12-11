@@ -27,6 +27,9 @@ import (
 func PathString(s string) (*Path, error) {
 	buf := []rune(s)
 	length := len(buf)
+	if length == 0 {
+		return nil, fmt.Errorf("empty path: %w", ErrInvalidPathString)
+	}
 	cursor := 0
 	builder := &PathBuilder{}
 	for cursor < length {
@@ -357,7 +360,7 @@ func (p *Path) ReplaceWithFile(dst *ast.File, src *ast.File) error {
 func (p *Path) ReplaceWithNode(dst *ast.File, node ast.Node) error {
 	for _, doc := range dst.Docs {
 		// For simplicity, directives cannot be the target of operations
-		if doc.Body != nil && doc.Body.Type() == ast.DirectiveType {
+		if doc.Body == nil || doc.Body.Type() == ast.DirectiveType {
 			continue
 		}
 		if node.Type() == ast.DocumentType {

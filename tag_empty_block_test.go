@@ -2,9 +2,11 @@ package yaml_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/parser"
 )
 
 func TestEmptyTagBeforeBlockSibling(t *testing.T) {
@@ -32,5 +34,15 @@ func TestEmptyTagBeforeBlockSibling(t *testing.T) {
 				t.Fatalf("got %#v, want %#v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestEmptyTagLeavesSiblingComment(t *testing.T) {
+	file, err := parser.ParseBytes([]byte("a: !!str\n# next key\nb: 1\n"), parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.String(); !strings.Contains(got, "\n# next key\nb: 1") {
+		t.Fatalf("sibling lost its comment: %s", got)
 	}
 }

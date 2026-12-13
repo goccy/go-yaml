@@ -964,15 +964,13 @@ func (p *parser) parseTag(ctx *context) (*ast.TagNode, error) {
 	if ctx.isComment() {
 		next = ctx.nextNotCommentToken()
 	}
+	indentlessSequence := ctx.indentlessSequence && next.Type() == token.SequenceEntryType
 	if !ctx.isFlow && ctx.blockValueColumn != 0 && next != nil &&
 		next.Line() > tagTk.Line() &&
 		(next.Column() < ctx.blockValueColumn ||
-			(next.Column() == ctx.blockValueColumn &&
-				!(ctx.indentlessSequence && next.Type() == token.SequenceEntryType))) {
-		value, err := newNullNode(ctx, ctx.createImplicitNullToken(tagTk))
-		if err != nil {
-			return nil, err
-		}
+			(next.Column() == ctx.blockValueColumn && !indentlessSequence)) {
+		value := ast.Null(ctx.createImplicitNullToken(tagTk).RawToken())
+		value.SetPath(ctx.path)
 		node.Value = value
 		return node, nil
 	}

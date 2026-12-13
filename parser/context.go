@@ -9,9 +9,11 @@ import (
 
 // context context at parsing
 type context struct {
-	tokenRef *tokenRef
-	path     string
-	isFlow   bool
+	tokenRef           *tokenRef
+	path               string
+	isFlow             bool
+	blockValueColumn   int
+	indentlessSequence bool
 }
 
 type tokenRef struct {
@@ -91,6 +93,13 @@ func (c *context) withChild(path string) *context {
 func (c *context) withIndex(idx uint) *context {
 	ctx := *c
 	ctx.path = c.path + "[" + fmt.Sprint(idx) + "]"
+	return &ctx
+}
+
+func (c *context) withBlockValue(column int, indentlessSequence bool) *context {
+	ctx := *c
+	ctx.blockValueColumn = column
+	ctx.indentlessSequence = indentlessSequence
 	return &ctx
 }
 

@@ -2004,10 +2004,18 @@ func (v *Visitor) Visit(node ast.Node) ast.Visitor {
 	return v
 }
 
-func TestParseFlowSequenceRejectsBlockEntry(t *testing.T) {
-	for _, src := range []string{"[- x]", "[a, - x]", "[\n- x\n]"} {
+func TestParseFlowCollectionRejectsBlockEntry(t *testing.T) {
+	for _, src := range []string{"[- x]", "[a, - x]", "[\n- x\n]", "{a: - x}"} {
 		if _, err := parser.ParseBytes([]byte(src), 0); err == nil {
 			t.Errorf("%q: expected error, got none", src)
+		}
+	}
+}
+
+func TestParseFlowCollectionAcceptsDashScalars(t *testing.T) {
+	for _, src := range []string{"[-1, -x, '- x', [x]]", "{a: -1, b: '- x'}"} {
+		if _, err := parser.ParseBytes([]byte(src), 0); err != nil {
+			t.Errorf("%q: unexpected error: %v", src, err)
 		}
 	}
 }

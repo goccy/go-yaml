@@ -2003,3 +2003,11 @@ func (v *Visitor) Visit(node ast.Node) ast.Visitor {
 	tk.Next = nil
 	return v
 }
+
+func TestParseFlowSequenceRejectsBlockEntry(t *testing.T) {
+	for _, src := range []string{"[- x]", "[a, - x]", "[\n- x\n]"} {
+		if _, err := parser.ParseBytes([]byte(src), 0); err == nil {
+			t.Errorf("%q: expected error, got none", src)
+		}
+	}
+}

@@ -1053,6 +1053,10 @@ func (p *parser) parseFlowSequence(ctx *context) (*ast.SequenceNode, error) {
 			break
 		}
 
+		if t := ctx.currentToken(); t.Type() == token.SequenceEntryType {
+			return nil, errors.ErrSyntax("block sequence entry is not allowed in flow sequence", t.RawToken())
+		}
+
 		ctx := ctx.withIndex(uint(len(node.Values)))
 		value, err := p.parseToken(ctx, ctx.currentToken())
 		if err != nil {

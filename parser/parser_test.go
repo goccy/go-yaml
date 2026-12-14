@@ -2003,3 +2003,14 @@ func (v *Visitor) Visit(node ast.Node) ast.Visitor {
 	tk.Next = nil
 	return v
 }
+
+func TestParseAnchorOnEmptyNode(t *testing.T) {
+	for _, src := range []string{"a: &A", "a: &A\n", "- &A", "&A"} {
+		f, err := parser.ParseBytes([]byte(src), 0)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", src, err)
+			continue
+		}
+		_ = f.String()
+	}
+}

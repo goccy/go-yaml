@@ -1053,6 +1053,26 @@ merge:
 			},
 		},
 		{
+			source: "v: >-\n  A\n  B",
+			value:  map[string]string{"v": "A B"},
+		},
+		{
+			source: "v: >\r\n  A\r\n  B\r\n  C",
+			value:  map[string]string{"v": "A B C"},
+		},
+		{
+			source: "v: >-\n  A\n\n  B",
+			value:  map[string]string{"v": "A\nB"},
+		},
+		{
+			source: "v: >-\n  A\n    B",
+			value:  map[string]string{"v": "A\n  B"},
+		},
+		{
+			source: "v: |-\n  A\n  B",
+			value:  map[string]string{"v": "A\nB"},
+		},
+		{
 			source: "a: b\nc: d\n",
 			value: struct {
 				A string

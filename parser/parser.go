@@ -723,6 +723,10 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 	if tk == nil {
 		return newNullNode(ctx, ctx.addNullValueToken(colonTk))
 	}
+	if ctx.isFlow && (tk.Type() == token.SequenceEndType || tk.Type() == token.MappingEndType || tk.Type() == token.CollectEntryType) {
+		// [ ? k ] or { ? k , ... }: an explicit key without a value ends at the flow delimiter.
+		return newNullNode(ctx, ctx.insertNullToken(colonTk))
+	}
 
 	if ctx.isComment() {
 		tk = ctx.nextNotCommentToken()

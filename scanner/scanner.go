@@ -787,12 +787,17 @@ func (s *Scanner) scanMultiLine(ctx *Context, c rune) error {
 		c = '\n'
 	}
 	if ctx.isEOS() {
-		if s.isFirstCharAtLine && c == ' ' {
+		isIndentSpace := s.isFirstCharAtLine && c == ' '
+		if isIndentSpace {
 			state.addIndent(ctx, s.column)
-		} else {
-			ctx.addBuf(c)
 		}
 		state.updateIndentColumn(s.column)
+		if !isIndentSpace {
+			if !s.isNewLineChar(c) && c != '\t' {
+				state.updateNewLineInFolded(ctx, s.column)
+			}
+			ctx.addBuf(c)
+		}
 		if err := state.validateIndentColumn(); err != nil {
 			invalidTk := token.Invalid(err.Error(), string(ctx.obuf), s.pos())
 			s.progressColumn(ctx, 1)

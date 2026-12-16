@@ -3221,6 +3221,22 @@ a: |invalid`,
 			src:  "key: [`val]",
 		},
 		{
+			name: "use comma as first character of plain scalar",
+			src:  ",",
+		},
+		{
+			name: "use comma as first character of mapping value",
+			src:  "a: ,b",
+		},
+		{
+			name: "use non-printable character DEL",
+			src:  "0\x7f",
+		},
+		{
+			name: "use non-printable character in double-quoted text",
+			src:  "\"a\x7f\"",
+		},
+		{
 			name: "use tab character as indent",
 			// nolint: gci
 			src: "	a: b",

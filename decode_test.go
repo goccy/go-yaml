@@ -4169,3 +4169,28 @@ func TestIssue735(t *testing.T) {
 		}
 	})
 }
+
+func TestDecoder_FoldedScalarWithoutTrailingNewline(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"folded strip, no final newline", "a: >-\n  x\n  y", "x y"},
+		{"folded strip, three lines, no final newline", "a: >-\n  x\n  y\n  z", "x y z"},
+		{"folded clip, no final newline", "a: >\n  x\n  y", "x y"},
+		{"folded strip, final newline", "a: >-\n  x\n  y\n", "x y"},
+		{"literal strip, no final newline", "a: |-\n  x\n  y", "x\ny"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var v map[string]string
+			if err := yaml.Unmarshal([]byte(tt.src), &v); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := v["a"]; got != tt.want {
+				t.Fatalf("a = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

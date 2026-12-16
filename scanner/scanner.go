@@ -790,6 +790,10 @@ func (s *Scanner) scanMultiLine(ctx *Context, c rune) error {
 		if s.isFirstCharAtLine && c == ' ' {
 			state.addIndent(ctx, s.column)
 		} else {
+			// The last line has no trailing newline: fold the pending
+			// line break into a space here, as the non-EOS path does.
+			state.updateIndentColumn(s.column)
+			state.updateNewLineInFolded(ctx, s.column)
 			ctx.addBuf(c)
 		}
 		state.updateIndentColumn(s.column)

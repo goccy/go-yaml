@@ -229,6 +229,9 @@ func (s *Scanner) scanSingleQuote(ctx *Context) (*token.Token, error) {
 		}
 		c := src[idx]
 		ctx.addOriginBuf(c)
+		if !isPrintableChar(c) {
+			return nil, nonPrintableCharError(c, string(ctx.obuf), s.pos())
+		}
 		if s.isNewLineChar(c) {
 			notSpaceIdx := -1
 			for i := len(value) - 1; i >= 0; i-- {
@@ -327,6 +330,9 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 		}
 		c := src[idx]
 		ctx.addOriginBuf(c)
+		if !isPrintableChar(c) {
+			return nil, nonPrintableCharError(c, string(ctx.obuf), s.pos())
+		}
 		if s.isNewLineChar(c) {
 			notSpaceIdx := -1
 			for i := len(value) - 1; i >= 0; i-- {
@@ -697,6 +703,11 @@ func (s *Scanner) scanTag(ctx *Context) (bool, error) {
 	var progress int
 	for idx, c := range ctx.src[ctx.idx:] {
 		progress = idx + 1
+		if !isPrintableChar(c) {
+			ctx.addOriginBuf(c)
+			s.progressColumn(ctx, progress)
+			return false, nonPrintableCharError(c, string(ctx.obuf), s.pos())
+		}
 		switch c {
 		case ' ':
 			ctx.addOriginBuf(c)
@@ -736,11 +747,11 @@ func (s *Scanner) scanTag(ctx *Context) (bool, error) {
 	return true, nil
 }
 
-func (s *Scanner) scanComment(ctx *Context) bool {
+func (s *Scanner) scanComment(ctx *Context) (bool, error) {
 	if ctx.existsBuffer() {
 		c := ctx.previousChar()
 		if c != ' ' && c != '\t' && !s.isNewLineChar(c) {
-			return false
+			return false, nil
 		}
 	}
 
@@ -748,8 +759,23 @@ func (s *Scanner) scanComment(ctx *Context) bool {
 	ctx.addOriginBuf('#')
 	s.progress(ctx, 1) // skip '#' character
 
+	pos := s.pos()
+	pos.Column++
+	pos.Offset++
 	for idx, c := range ctx.src[ctx.idx:] {
 		ctx.addOriginBuf(c)
+		if !isPrintableChar(c) {
+			return false, nonPrintableCharError(c, string(ctx.obuf), pos)
+		}
+		if s.isNewLineChar(c) {
+			if !(c == '\r' && ctx.idx+idx+1 < len(ctx.src) && ctx.src[ctx.idx+idx+1] == '\n') {
+				pos.Line++
+			}
+			pos.Column = 1
+		} else {
+			pos.Column++
+		}
+		pos.Offset++
 		if !s.isNewLineChar(c) {
 			continue
 		}
@@ -762,7 +788,7 @@ func (s *Scanner) scanComment(ctx *Context) bool {
 		s.progressColumn(ctx, progress)
 		s.progressLine(ctx)
 		ctx.clear()
-		return true
+		return true, nil
 	}
 	// document ends with comment.
 	value := string(ctx.src[ctx.idx:])
@@ -771,7 +797,7 @@ func (s *Scanner) scanComment(ctx *Context) bool {
 	s.progressColumn(ctx, progress)
 	s.progressLine(ctx)
 	ctx.clear()
-	return true
+	return true, nil
 }
 
 func (s *Scanner) scanMultiLine(ctx *Context, c rune) error {
@@ -1161,6 +1187,12 @@ func (s *Scanner) scanMultiLineHeaderOption(ctx *Context) error {
 	for idx, c := range ctx.src[ctx.idx:] {
 		progress = idx
 		ctx.addOriginBuf(c)
+		if !isPrintableChar(c) {
+			pos := s.pos()
+			pos.Column += idx + 1
+			pos.Offset += idx + 1
+			return nonPrintableCharError(c, string(ctx.obuf), pos)
+		}
 		if s.isNewLineChar(c) {
 			nextIdx := ctx.idx + idx + 1
 			if c == '\r' && nextIdx < len(ctx.src) && ctx.src[nextIdx] == '\n' {
@@ -1301,6 +1333,54 @@ func (s *Scanner) scanReservedChar(ctx *Context, c rune) error {
 	return err
 }
 
+func (s *Scanner) scanInvalidPlainScalarFirstChar(ctx *Context, c rune) error {
+	if ctx.existsBuffer() {
+		return nil
+	}
+
+	ctx.addBuf(c)
+	ctx.addOriginBuf(c)
+	err := ErrInvalidToken(
+		token.Invalid(
+			fmt.Sprintf("found character %q that cannot start a plain scalar", c),
+			string(ctx.obuf), s.pos(),
+		),
+	)
+	s.progressColumn(ctx, 1)
+	ctx.clear()
+	return err
+}
+
+// isPrintableChar reports whether c is allowed in a YAML stream
+// (the c-printable production in the YAML 1.2 specification).
+func isPrintableChar(c rune) bool {
+	switch {
+	case c == '\t' || c == '\n' || c == '\r':
+		return true
+	case c >= 0x20 && c <= 0x7E:
+		return true
+	case c == 0x85:
+		return true
+	case c >= 0xA0 && c <= 0xD7FF:
+		return true
+	case c >= 0xE000 && c <= 0xFFFD:
+		return true
+	case c >= 0x10000 && c <= 0x10FFFF:
+		return true
+	default:
+		return false
+	}
+}
+
+func nonPrintableCharError(c rune, origin string, pos *token.Position) error {
+	return ErrInvalidToken(
+		token.Invalid(
+			fmt.Sprintf("found non-printable character %q", c),
+			origin, pos,
+		),
+	)
+}
+
 func (s *Scanner) scanTab(ctx *Context, c rune) error {
 	if s.startedFlowSequenceNum > 0 || s.startedFlowMapNum > 0 {
 		// tabs character is allowed in flow mode.
@@ -1326,6 +1406,14 @@ func (s *Scanner) scanTab(ctx *Context, c rune) error {
 func (s *Scanner) scan(ctx *Context) error {
 	for ctx.next() {
 		c := ctx.currentChar()
+		if !isPrintableChar(c) {
+			ctx.addBuf(c)
+			ctx.addOriginBuf(c)
+			err := nonPrintableCharError(c, string(ctx.obuf), s.pos())
+			s.progressColumn(ctx, 1)
+			ctx.clear()
+			return err
+		}
 		// First, change the IndentState.
 		// If the target character is the first character in a line, IndentState is Up/Down/Equal state.
 		// The second and subsequent letters are Keep.
@@ -1370,6 +1458,9 @@ func (s *Scanner) scan(ctx *Context) error {
 			if s.scanFlowMapEnd(ctx) {
 				continue
 			}
+			if err := s.scanInvalidPlainScalarFirstChar(ctx, c); err != nil {
+				return err
+			}
 		case '.':
 			if s.scanDocumentEnd(ctx) {
 				continue
@@ -1403,6 +1494,9 @@ func (s *Scanner) scan(ctx *Context) error {
 		case ',':
 			if s.scanFlowEntry(ctx, c) {
 				continue
+			}
+			if err := s.scanInvalidPlainScalarFirstChar(ctx, c); err != nil {
+				return err
 			}
 		case ':':
 			scanned, err := s.scanMapDelim(ctx)
@@ -1445,7 +1539,11 @@ func (s *Scanner) scan(ctx *Context) error {
 				continue
 			}
 		case '#':
-			if s.scanComment(ctx) {
+			scanned, err := s.scanComment(ctx)
+			if err != nil {
+				return err
+			}
+			if scanned {
 				continue
 			}
 		case '\'', '"':

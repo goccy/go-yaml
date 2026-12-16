@@ -1400,6 +1400,26 @@ a:
 			"\n[1:7] '`' is a reserved character\n>  1 | key: [`val]\n             ^\n",
 		},
 		{
+			",",
+			`
+[1:1] found character ',' that cannot start a plain scalar
+>  1 | ,
+       ^
+`,
+		},
+		{
+			"a: ,",
+			`
+[1:4] found character ',' that cannot start a plain scalar
+>  1 | a: ,
+          ^
+`,
+		},
+		{
+			"0\x7f",
+			"\n[1:2] found non-printable character '\\x7f'\n>  1 | 0\x7f\n        ^\n",
+		},
+		{
 			`{a: b}: v`,
 			`
 [1:7] found an invalid key for this map

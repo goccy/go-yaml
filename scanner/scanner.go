@@ -1323,9 +1323,27 @@ func (s *Scanner) scanTab(ctx *Context, c rune) error {
 	return err
 }
 
+func (s *Scanner) scanNonPrintable(ctx *Context, c rune) error {
+	ctx.addBuf(c)
+	ctx.addOriginBuf(c)
+	err := ErrInvalidToken(
+		token.Invalid(
+			fmt.Sprintf("found non-printable character %U that cannot appear in YAML", c),
+			string(ctx.obuf), s.pos(),
+		),
+	)
+	s.progressColumn(ctx, 1)
+	ctx.clear()
+	return err
+}
+
 func (s *Scanner) scan(ctx *Context) error {
 	for ctx.next() {
 		c := ctx.currentChar()
+		// DEL and C0 control characters other than tab, LF and CR are not printable in YAML 1.2.
+		if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f {
+			return s.scanNonPrintable(ctx, c)
+		}
 		// First, change the IndentState.
 		// If the target character is the first character in a line, IndentState is Up/Down/Equal state.
 		// The second and subsequent letters are Keep.
@@ -1403,6 +1421,19 @@ func (s *Scanner) scan(ctx *Context) error {
 		case ',':
 			if s.scanFlowEntry(ctx, c) {
 				continue
+			}
+			// ',' is a c-indicator: in block context it cannot start a plain scalar.
+			if !ctx.existsBuffer() {
+				ctx.addBuf(c)
+				ctx.addOriginBuf(c)
+				err := ErrInvalidToken(
+					token.Invalid("',' cannot start a plain scalar in block context",
+						string(ctx.obuf), s.pos(),
+					),
+				)
+				s.progressColumn(ctx, 1)
+				ctx.clear()
+				return err
 			}
 		case ':':
 			scanned, err := s.scanMapDelim(ctx)

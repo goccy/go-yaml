@@ -425,6 +425,28 @@ baz:
 			t.Fatalf("expected:%s but got %s", expected, actual)
 		}
 	})
+	t.Run("line comment on empty collections", func(t *testing.T) {
+		v := struct {
+			EmptyMap  map[string]interface{} `yaml:"emptyMap"`
+			EmptyList []string               `yaml:"emptyList"`
+		}{
+			EmptyMap:  map[string]interface{}{},
+			EmptyList: []string{},
+		}
+		b, err := yaml.MarshalWithOptions(v, yaml.WithComment(
+			yaml.CommentMap{
+				"$.emptyMap":  []*yaml.Comment{yaml.LineComment("empty map")},
+				"$.emptyList": []*yaml.Comment{yaml.LineComment("empty list")},
+			},
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := "emptyMap: {} #empty map\nemptyList: [] #empty list\n"
+		if string(b) != expected {
+			t.Fatalf("expected:%s but got %s", expected, b)
+		}
+	})
 	t.Run("line comment2", func(t *testing.T) {
 		v := struct {
 			Foo map[string]interface{} `yaml:"foo"`

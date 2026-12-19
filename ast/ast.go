@@ -1470,8 +1470,26 @@ func (n *MappingValueNode) toString() string {
 		}
 		return fmt.Sprintf("%s%s:\n%s", space, n.Key.String(), valueStr)
 	} else if m, ok := n.Value.(*MappingNode); ok && (m.IsFlowStyle || len(m.Values) == 0) {
+		if keyComment != nil {
+			return fmt.Sprintf(
+				"%s%s: %s %s",
+				space,
+				n.Key.stringWithoutComment(),
+				n.Value.String(),
+				keyComment.String(),
+			)
+		}
 		return fmt.Sprintf("%s%s: %s", space, n.Key.String(), n.Value.String())
 	} else if s, ok := n.Value.(*SequenceNode); ok && (s.IsFlowStyle || len(s.Values) == 0) {
+		if keyComment != nil {
+			return fmt.Sprintf(
+				"%s%s: %s %s",
+				space,
+				n.Key.stringWithoutComment(),
+				n.Value.String(),
+				keyComment.String(),
+			)
+		}
 		return fmt.Sprintf("%s%s: %s", space, n.Key.String(), n.Value.String())
 	} else if _, ok := n.Value.(*AnchorNode); ok {
 		return fmt.Sprintf("%s%s: %s", space, n.Key.String(), n.Value.String())

@@ -17,6 +17,8 @@ func TestEmptyTagBeforeBlockSibling(t *testing.T) {
 	}{
 		{"string before mapping sibling", "a: !!str\nb: 1\n", map[string]any{"a": "", "b": uint64(1)}},
 		{"null before mapping sibling", "a: !!null\nb: 1\n", map[string]any{"a": nil, "b": uint64(1)}},
+		{"sequence before mapping sibling", "a: !!seq\nb: 1\n", map[string]any{"a": []any{}, "b": uint64(1)}},
+		{"mapping before mapping sibling", "a: !!map\nb: 1\n", map[string]any{"a": map[string]any{}, "b": uint64(1)}},
 		{"bare tag before mapping sibling", "a: !\nb: 1\n", map[string]any{"a": nil, "b": uint64(1)}},
 		{"comment before mapping sibling", "a: !!str\n# next\nb: 1\n", map[string]any{"a": "", "b": uint64(1)}},
 		{"string before sequence sibling", "- !!str\n- x\n", []any{"", "x"}},

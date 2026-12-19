@@ -969,7 +969,13 @@ func (p *parser) parseTag(ctx *context) (*ast.TagNode, error) {
 		next.Line() > tagTk.Line() &&
 		(next.Column() < ctx.blockValueColumn ||
 			(next.Column() == ctx.blockValueColumn && !indentlessSequence)) {
-		value := ast.Null(ctx.createImplicitNullToken(tagTk).RawToken())
+		value := ast.Node(ast.Null(ctx.createImplicitNullToken(tagTk).RawToken()))
+		switch token.ReservedTagKeyword(tagRawTk.Value) {
+		case token.MappingTag, token.SetTag, token.OrderedMapTag:
+			value = ast.Mapping(tagTk.RawToken(), false)
+		case token.SequenceTag:
+			value = ast.Sequence(tagTk.RawToken(), false)
+		}
 		value.SetPath(ctx.path)
 		node.Value = value
 		return node, nil

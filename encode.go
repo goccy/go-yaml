@@ -650,9 +650,20 @@ func (e *Encoder) encodeMapItem(ctx context.Context, item MapItem, column int) (
 	if e.isTagAndMapNode(value) {
 		value.AddColumn(e.indentNum)
 	}
+	var keyNode ast.MapKeyNode
+	if s, ok := item.Key.(string); ok {
+		keyNode = e.encodeString(s, column)
+	} else if kn, err := e.encodeValue(ctx, k, column); err == nil {
+		if mk, ok := kn.(ast.MapKeyNode); ok {
+			keyNode = mk
+		}
+	}
+	if keyNode == nil {
+		keyNode = e.encodeString(fmt.Sprint(item.Key), column)
+	}
 	return ast.MappingValue(
 		token.New("", "", e.pos(column)),
-		e.encodeString(k.Interface().(string), column),
+		keyNode,
 		value,
 	), nil
 }

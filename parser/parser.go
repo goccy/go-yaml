@@ -802,7 +802,7 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return anchor, nil
 	}
 
-	value, err := p.parseToken(ctx, ctx.currentToken())
+	value, err := p.parseToken(ctx.withBlockValue(keyCol, true), ctx.currentToken())
 	if err != nil {
 		return nil, err
 	}
@@ -957,6 +957,29 @@ func (p *parser) parseTag(ctx *context) (*ast.TagNode, error) {
 		return nil, err
 	}
 	ctx.goNext()
+
+	// A following block sibling is not the payload of a tag on an empty node.
+	// Look past comments without consuming comments that belong to the sibling.
+	next := ctx.currentToken()
+	if ctx.isComment() {
+		next = ctx.nextNotCommentToken()
+	}
+	indentlessSequence := next != nil && ctx.indentlessSequence && next.Type() == token.SequenceEntryType
+	if !ctx.isFlow && ctx.blockValueColumn != 0 && next != nil &&
+		next.Line() > tagTk.Line() &&
+		(next.Column() < ctx.blockValueColumn ||
+			(next.Column() == ctx.blockValueColumn && !indentlessSequence)) {
+		value := ast.Node(ast.Null(ctx.createImplicitNullToken(tagTk).RawToken()))
+		switch token.ReservedTagKeyword(tagRawTk.Value) {
+		case token.MappingTag, token.SetTag, token.OrderedMapTag:
+			value = ast.Mapping(tagTk.RawToken(), false)
+		case token.SequenceTag:
+			value = ast.Sequence(tagTk.RawToken(), false)
+		}
+		value.SetPath(ctx.path)
+		node.Value = value
+		return node, nil
+	}
 
 	comment := p.parseHeadComment(ctx)
 
@@ -1201,7 +1224,7 @@ func (p *parser) parseSequenceValue(ctx *context, seqTk *Token) (ast.Node, error
 		return anchor, nil
 	}
 
-	value, err := p.parseToken(ctx, ctx.currentToken())
+	value, err := p.parseToken(ctx.withBlockValue(seqCol, false), ctx.currentToken())
 	if err != nil {
 		return nil, err
 	}

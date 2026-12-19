@@ -3291,4 +3291,25 @@ func TestTokenOffset(t *testing.T) {
 			t.Fatalf("unexpected offset. got %d", tokens[4].Position.Offset)
 		}
 	})
+	t.Run("leading comments", func(t *testing.T) {
+		for _, test := range []struct {
+			name   string
+			input  string
+			index  int
+			offset int
+		}{
+			{name: "one", input: "# x\na: 1\n", index: 1, offset: 5},
+			{name: "multiple", input: "# x\n# y\n# z\na: 1\n", index: 3, offset: 13},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				tokens := lexer.Tokenize(test.input)
+				if tokens[test.index].Value != "a" {
+					t.Fatalf("unexpected token. got %q", tokens[test.index].Value)
+				}
+				if tokens[test.index].Position.Offset != test.offset {
+					t.Fatalf("unexpected offset. got %d, want %d", tokens[test.index].Position.Offset, test.offset)
+				}
+			})
+		}
+	})
 }

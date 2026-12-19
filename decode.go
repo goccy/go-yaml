@@ -885,6 +885,20 @@ type validationError struct{ error }
 
 func (e validationError) Unwrap() error { return e.error }
 
+// Keep the first error, but only propagate the decoded value to the parent
+// when every error was a validation error. Otherwise the value is incomplete.
+func firstDecodeError(first, next error) error {
+	if first == nil {
+		return next
+	}
+	if validation, ok := first.(validationError); ok && next != nil {
+		if _, ok := next.(validationError); !ok {
+			return validation.error
+		}
+	}
+	return first
+}
+
 func (d *Decoder) decodeInto(ctx context.Context, dst reflect.Value, src ast.Node) error {
 	err := d.decodeValue(ctx, dst, src)
 	if e, ok := err.(validationError); ok {
@@ -1421,8 +1435,9 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 				fieldValue.Set(newFieldValue)
 			}
 			if err != nil && foundErr == nil {
-				foundErr = structFieldError(err, structType.Name(), field.Name, true)
+				err = structFieldError(err, structType.Name(), field.Name, true)
 			}
+			foundErr = firstDecodeError(foundErr, err)
 			continue
 		}
 		v, exists := keyToNodeMap[structField.RenderName]
@@ -1441,8 +1456,9 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 			fieldValue.Set(newFieldValue)
 		}
 		if err != nil && foundErr == nil {
-			foundErr = structFieldError(err, structType.Name(), field.Name, false)
+			err = structFieldError(err, structType.Name(), field.Name, false)
 		}
+		foundErr = firstDecodeError(foundErr, err)
 	}
 	if foundErr != nil {
 		return foundErr
@@ -1555,9 +1571,7 @@ func (d *Decoder) decodeArray(ctx context.Context, dst reflect.Value, src ast.No
 		v := iter.Value()
 		if elemType.Kind() != reflect.Ptr || v.Type() != ast.NullType {
 			dstValue, err := d.createDecodedNewValue(ctx, elemType, reflect.Value{}, v)
-			if err != nil && foundErr == nil {
-				foundErr = err
-			}
+			foundErr = firstDecodeError(foundErr, err)
 			if !dstValue.IsValid() {
 				continue
 			}
@@ -1602,9 +1616,7 @@ func (d *Decoder) decodeSlice(ctx context.Context, dst reflect.Value, src ast.No
 			continue
 		}
 		dstValue, err := d.createDecodedNewValue(ctx, elemType, reflect.Value{}, v)
-		if err != nil && foundErr == nil {
-			foundErr = err
-		}
+		foundErr = firstDecodeError(foundErr, err)
 		if dstValue.IsValid() {
 			sliceValue = reflect.Append(sliceValue, dstValue)
 		}
@@ -1776,11 +1788,7 @@ func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node
 			continue
 		}
 		dstValue, err := d.createDecodedNewValue(ctx, valueType, reflect.Value{}, value)
-		if err != nil {
-			if foundErr == nil {
-				foundErr = err
-			}
-		}
+		foundErr = firstDecodeError(foundErr, err)
 		if !k.IsValid() {
 			// expect nil key
 			mapValue.SetMapIndex(d.createDecodableValue(keyType), dstValue)

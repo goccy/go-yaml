@@ -1954,7 +1954,7 @@ func (d *Decoder) decode(ctx context.Context, v reflect.Value) error {
 	if len(d.parsedFile.Docs) == 0 {
 		// empty document.
 		dst := v.Elem()
-		if dst.IsValid() {
+		if dst.IsValid() && dst.Kind() != reflect.Map && dst.Kind() != reflect.Struct {
 			dst.Set(reflect.Zero(dst.Type()))
 		}
 	}

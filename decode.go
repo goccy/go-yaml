@@ -1721,7 +1721,10 @@ func (d *Decoder) decodeMap(ctx context.Context, dst reflect.Value, src ast.Node
 		return err
 	}
 	mapType := dst.Type()
-	mapValue := reflect.MakeMap(mapType)
+	mapValue := dst
+	if mapValue.IsNil() {
+		mapValue = reflect.MakeMap(mapType)
+	}
 	keyType := mapValue.Type().Key()
 	valueType := mapValue.Type().Elem()
 	mapIter := mapNode.MapRange()

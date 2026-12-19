@@ -3937,6 +3937,19 @@ func TestSetNullValue(t *testing.T) {
 	}
 }
 
+func TestDecodeMapThroughValueParameter(t *testing.T) {
+	decode := func(data []byte, target map[string]any) error {
+		return yaml.Unmarshal(data, &target)
+	}
+	target := map[string]any{}
+	if err := decode([]byte("foo: bar\n"), target); err != nil {
+		t.Fatal(err)
+	}
+	if target["foo"] != "bar" {
+		t.Fatalf("decoded map = %#v", target)
+	}
+}
+
 func TestDecoder_AnchorInUnmappedField(t *testing.T) {
 	// Test that anchors defined in fields not mapped to struct
 	// can be referenced using aliases (regression test for v1.16.0)

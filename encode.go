@@ -590,10 +590,9 @@ func (e *Encoder) isNeedQuoted(v string) bool {
 func (e *Encoder) encodeString(v string, column int) *ast.StringNode {
 	if e.isNeedQuoted(v) {
 		if e.singleQuote {
-			v = quoteWith(v, '\'')
-		} else {
-			v = strconv.Quote(v)
+			return ast.String(token.SingleQuote(v, v, e.pos(column)))
 		}
+		return ast.String(token.DoubleQuote(v, v, e.pos(column)))
 	}
 	return ast.String(token.New(v, v, e.pos(column)))
 }

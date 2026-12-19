@@ -964,7 +964,7 @@ func (p *parser) parseTag(ctx *context) (*ast.TagNode, error) {
 	if ctx.isComment() {
 		next = ctx.nextNotCommentToken()
 	}
-	indentlessSequence := ctx.indentlessSequence && next.Type() == token.SequenceEntryType
+	indentlessSequence := next != nil && ctx.indentlessSequence && next.Type() == token.SequenceEntryType
 	if !ctx.isFlow && ctx.blockValueColumn != 0 && next != nil &&
 		next.Line() > tagTk.Line() &&
 		(next.Column() < ctx.blockValueColumn ||

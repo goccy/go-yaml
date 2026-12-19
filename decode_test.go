@@ -4169,3 +4169,26 @@ func TestIssue735(t *testing.T) {
 		}
 	})
 }
+
+func TestDecoder_ExplicitKeyWithoutValueInFlowCollection(t *testing.T) {
+	tests := []struct {
+		src  string
+		want any
+	}{
+		{src: "[? k]", want: []any{map[string]any{"k": nil}}},
+		{src: "[? k, ? j]", want: []any{map[string]any{"k": nil}, map[string]any{"j": nil}}},
+		{src: "a: [? k]", want: map[string]any{"a": []any{map[string]any{"k": nil}}}},
+		{src: "[? k : v]", want: []any{map[string]any{"k": "v"}}},
+		{src: "{? k}", want: map[string]any{"k": nil}},
+	}
+	for _, tt := range tests {
+		var v any
+		if err := yaml.Unmarshal([]byte(tt.src), &v); err != nil {
+			t.Errorf("Unmarshal(%q) returned error: %v", tt.src, err)
+			continue
+		}
+		if !reflect.DeepEqual(v, tt.want) {
+			t.Errorf("Unmarshal(%q) = %#v, want %#v", tt.src, v, tt.want)
+		}
+	}
+}

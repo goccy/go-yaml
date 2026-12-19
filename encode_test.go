@@ -1700,6 +1700,23 @@ func ExampleMarshal_node() {
 	// text: node example
 }
 
+func TestValueToNodePreservesQuotedStringValue(t *testing.T) {
+	node, err := yaml.ValueToNode("SECRET/!@#")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stringNode, ok := node.(*ast.StringNode)
+	if !ok {
+		t.Fatalf("node type = %T", node)
+	}
+	if stringNode.Value != "SECRET/!@#" {
+		t.Fatalf("string node value = %q", stringNode.Value)
+	}
+	if got := stringNode.String(); got != `"SECRET/!@#"` {
+		t.Fatalf("string node output = %q", got)
+	}
+}
+
 func ExampleMarshal_explicitAnchorAlias() {
 	type T struct {
 		A int

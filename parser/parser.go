@@ -205,7 +205,14 @@ func (p *parser) parseToken(ctx *context, tk *Token) (ast.Node, error) {
 		}
 		ctx.goNext()
 		if ctx.isTokenNotFound() {
-			return nil, errors.ErrSyntax("could not find anchor value", tk.RawToken())
+			// anchor on an empty node: the value is null.
+			nullTk := token.New("null", "null", anchor.GetToken().Position)
+			nullNode, err := newNullNode(ctx, &Token{Token: nullTk})
+			if err != nil {
+				return nil, err
+			}
+			anchor.Value = nullNode
+			return anchor, nil
 		}
 		value, err := p.parseToken(ctx, ctx.currentToken())
 		if err != nil {

@@ -1,6 +1,8 @@
 package yaml_test
 
 import (
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -226,5 +228,74 @@ map:
 				t.Fatalf("expected `%s` but actual `%s`", tc.ExpectedErr, err.Error())
 			}
 		})
+	}
+}
+
+func TestStructValidatorKeepsDecodedFields(t *testing.T) {
+	type Author struct {
+		Name    string `validate:"required"`
+		Surname string
+		Age     int
+	}
+	var book struct {
+		Author Author
+		Title  string
+	}
+	data := []byte("title: Book title\nauthor:\n  name: ''\n  surname: Smith\n  age: 30\n")
+	err := yaml.UnmarshalWithOptions(data, &book, yaml.Strict(), yaml.Validator(validator.New()))
+	if _, ok := err.(*yaml.SyntaxError); !ok || !strings.Contains(err.Error(), "[3:9] Key: 'Author.Name'") {
+		t.Fatalf("unexpected validation error: %v", err)
+	}
+	if book.Title != "Book title" || book.Author != (Author{Surname: "Smith", Age: 30}) {
+		t.Fatalf("unexpected book: %+v", book)
+	}
+}
+
+func TestStructValidatorKeepsCollectionElements(t *testing.T) {
+	type Item struct {
+		Name  string `validate:"required"`
+		Count int
+	}
+	var out struct {
+		Array [2]Item
+		Slice []*Item
+		Map   map[string]Item
+	}
+	data := []byte(`
+array: [{count: 1}, {name: two, count: 2}, {name: extra}]
+slice: [{count: 3}, null, {name: four, count: 4}]
+map: {first: {count: 5}, second: {name: six, count: 6}}
+`)
+	err := yaml.UnmarshalWithOptions(data, &out, yaml.Validator(validator.New()))
+	if _, ok := err.(*yaml.SyntaxError); !ok {
+		t.Fatalf("unexpected validation error: %v", err)
+	}
+	if out.Array != [2]Item{{Count: 1}, {Name: "two", Count: 2}} {
+		t.Fatalf("unexpected array: %+v", out.Array)
+	}
+	if !reflect.DeepEqual(out.Slice, []*Item{{Count: 3}, nil, {Name: "four", Count: 4}}) {
+		t.Fatalf("unexpected slice: %+v", out.Slice)
+	}
+	if out.Map["first"] != (Item{Count: 5}) || out.Map["second"] != (Item{Name: "six", Count: 6}) {
+		t.Fatalf("unexpected map: %+v", out.Map)
+	}
+}
+
+type errorValidator struct{ err error }
+
+func (v errorValidator) Struct(interface{}) error { return v.err }
+
+func TestStructValidatorPreservesTypeError(t *testing.T) {
+	type Inner struct{ Count int }
+	type Outer struct{ Value Inner }
+	var out Outer
+	typeErr := &yaml.TypeError{SrcType: reflect.TypeOf(""), DstType: reflect.TypeOf(0)}
+	validate := errorValidator{fmt.Errorf("invalid: %w", typeErr)}
+	err := yaml.UnmarshalWithOptions([]byte("value: {count: 65}"), &out, yaml.Validator(validate))
+	if err != typeErr || typeErr.StructFieldName == nil || *typeErr.StructFieldName != "Outer.Value" {
+		t.Fatalf("unexpected type error: %v", err)
+	}
+	if out.Value.Count != 65 {
+		t.Fatalf("unexpected count: %d", out.Value.Count)
 	}
 }

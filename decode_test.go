@@ -3937,6 +3937,16 @@ func TestSetNullValue(t *testing.T) {
 	}
 }
 
+func TestEmptyDocumentPreservesInitializedMap(t *testing.T) {
+	target := map[string]any{}
+	if err := yaml.Unmarshal([]byte("# empty document\n"), &target); err != nil {
+		t.Fatal(err)
+	}
+	if target == nil {
+		t.Fatal("empty document replaced initialized map with nil")
+	}
+}
+
 func TestDecoder_AnchorInUnmappedField(t *testing.T) {
 	// Test that anchors defined in fields not mapped to struct
 	// can be referenced using aliases (regression test for v1.16.0)

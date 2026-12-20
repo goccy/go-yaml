@@ -268,6 +268,9 @@ func (s *Scanner) scanSingleQuote(ctx *Context) (*token.Token, error) {
 			}
 			continue
 		} else if c != '\'' {
+			if (c < 0x20 && c != '\t') || c == 0x7f {
+				return nil, s.scanNonPrintable(ctx, c)
+			}
 			value = append(value, c)
 			isFirstLineChar = false
 			continue
@@ -575,6 +578,9 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 			}
 			continue
 		} else if c != '"' {
+			if (c < 0x20 && c != '\t') || c == 0x7f {
+				return nil, s.scanNonPrintable(ctx, c)
+			}
 			value = append(value, c)
 			isFirstLineChar = false
 			continue

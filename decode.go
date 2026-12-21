@@ -969,15 +969,21 @@ func (d *Decoder) decodeValue(ctx context.Context, dst reflect.Value, src ast.No
 		// as a YAML sequence (which fails with "string was used where sequence
 		// is expected").
 		if valueType.Elem().Kind() == reflect.Uint8 && isBinaryTagNode(src) {
-			v, err := d.nodeToValue(ctx, src)
+			v, err := d.nodeToValue(ctx, src.(*ast.TagNode).Value)
 			if err != nil {
 				return err
 			}
-			b, ok := v.([]byte)
+			str, ok := v.(string)
 			if !ok {
 				return errors.ErrTypeMismatch(valueType, reflect.TypeOf(v), src.GetToken())
 			}
-			dst.Set(reflect.ValueOf(b).Convert(valueType))
+			b, err := base64.StdEncoding.DecodeString(str)
+			if err != nil {
+				return errors.ErrSyntax(fmt.Sprintf("failed to decode !!binary value: %s", err), src.GetToken())
+			}
+			// SetBytes only requires a uint8 element kind, so it also works for
+			// named byte types such as `[]B` where `type B byte`.
+			dst.SetBytes(b)
 			return nil
 		}
 		return d.decodeSlice(ctx, dst, src)

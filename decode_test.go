@@ -4213,6 +4213,28 @@ func TestIssue909(t *testing.T) {
 		}
 	})
 
+	t.Run("binary tag into slice of named byte element type", func(t *testing.T) {
+		type B byte
+		var v struct {
+			Data []B `yaml:"data"`
+		}
+		if err := yaml.Unmarshal([]byte("data: !!binary aGVsbG8=\n"), &v); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if string(v.Data) != "hello" {
+			t.Fatalf("unexpected data: %q", v.Data)
+		}
+	})
+
+	t.Run("invalid base64 returns an error", func(t *testing.T) {
+		var v struct {
+			Data []byte `yaml:"data"`
+		}
+		if err := yaml.Unmarshal([]byte("data: !!binary '@@'\n"), &v); err == nil {
+			t.Fatalf("expected error, got %q", v.Data)
+		}
+	})
+
 	t.Run("binary tag into map[string]any still works", func(t *testing.T) {
 		var v map[string]any
 		if err := yaml.Unmarshal([]byte("data: !!binary aGVsbG8=\n"), &v); err != nil {

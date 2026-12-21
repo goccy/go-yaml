@@ -153,6 +153,52 @@ performance wise. But if you are, for example, just providing a choice between
 a config file format that is read only once, the former is probably easier to
 code.
 
+### Decode a field with `InterfaceUnmarshaler`
+
+The callback passed to `UnmarshalYAML` decodes the YAML value for the
+current receiver. Pass it a pointer to a separate destination type that
+matches the YAML shape, such as a string for a scalar or a struct for
+a mapping. Decoding into the receiver again would invoke the same hook.
+
+Use a named field to apply a scalar hook to one key. An anonymous embedded
+field can promote its `UnmarshalYAML` method to the outer struct, making
+the callback receive the whole mapping instead of the scalar.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/goccy/go-yaml"
+)
+
+type Version string
+
+var _ yaml.InterfaceUnmarshaler = (*Version)(nil)
+
+func (v *Version) UnmarshalYAML(decode func(interface{}) error) error {
+	var raw string
+	if err := decode(&raw); err != nil {
+		return err
+	}
+	*v = Version(raw)
+	return nil
+}
+
+func main() {
+	var config struct {
+		App struct {
+			Version Version `yaml:"version"`
+		} `yaml:"app"`
+	}
+	if err := yaml.Unmarshal([]byte("app:\n  version: \"1.2.3\"\n"), &config); err != nil {
+		panic(err)
+	}
+	fmt.Println(config.App.Version) // 1.2.3
+}
+```
+
 ## 2. Reference elements declared in another file
 
 `testdata` directory contains `anchor.yml` file:

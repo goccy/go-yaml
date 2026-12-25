@@ -693,11 +693,17 @@ func (d *Decoder) deleteStructKeys(structType reflect.Type, unknownFields map[st
 }
 
 func (d *Decoder) unmarshalableDocument(node ast.Node) ([]byte, error) {
+	if stringNode, ok := node.(*ast.StringNode); ok {
+		return []byte(stringNode.String()), nil
+	}
 	doc := format.FormatNodeWithResolvedAlias(node, d.anchorNodeMap)
 	return []byte(doc), nil
 }
 
 func (d *Decoder) unmarshalableText(node ast.Node) ([]byte, bool) {
+	if stringNode, ok := node.(*ast.StringNode); ok {
+		return []byte(stringNode.Value), true
+	}
 	doc := format.FormatNodeWithResolvedAlias(node, d.anchorNodeMap)
 	var v string
 	if err := Unmarshal([]byte(doc), &v); err != nil {

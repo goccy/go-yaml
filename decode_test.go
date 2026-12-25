@@ -2598,6 +2598,31 @@ b: "bbb"
 			t.Fatalf("expected \"bbb\", but %q is set", container.B)
 		}
 	})
+	t.Run("double-quoted escape sequences", func(t *testing.T) {
+		t.Parallel()
+		yml := `
+a: "caf\\xE9"
+b: "caf\\u00e9"
+c: "caf\\U000000e9"
+`
+		var container struct {
+			A unmarshalableYAMLStringValue `yaml:"a"`
+			B unmarshalableTextStringValue `yaml:"b"`
+			C unmarshalableTextStringValue `yaml:"c"`
+		}
+		if err := yaml.Unmarshal([]byte(yml), &container); err != nil {
+			t.Fatalf("failed to unmarshal %v", err)
+		}
+		for name, got := range map[string]string{
+			"a": string(container.A),
+			"b": string(container.B),
+			"c": string(container.C),
+		} {
+			if got != "café" {
+				t.Errorf("%s: expected %q, got %q", name, "café", got)
+			}
+		}
+	})
 	t.Run("single-quoted string", func(t *testing.T) {
 		t.Parallel()
 		yml := `

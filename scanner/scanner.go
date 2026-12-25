@@ -449,6 +449,10 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 					value = append(value, nextChar)
 				} else {
 					progress = 3
+					ctx.addOriginBuf(nextChar)
+					for _, r := range src[idx+2 : idx+progress+1] {
+						ctx.addOriginBuf(r)
+					}
 					codeNum := hexRunesToInt(src[idx+2 : idx+progress+1])
 					value = append(value, rune(codeNum))
 				}
@@ -463,6 +467,10 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 					)
 				}
 				progress = 5
+				ctx.addOriginBuf(nextChar)
+				for _, r := range src[idx+2 : idx+progress+1] {
+					ctx.addOriginBuf(r)
+				}
 				codeNum := hexRunesToInt(src[idx+2 : idx+6])
 
 				// handle surrogate pairs.
@@ -499,6 +507,9 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 					}
 					codeNum = ((high - 0xD800) * 0x400) + (low - 0xDC00) + 0x10000
 					progress += 6
+					for _, r := range src[idx+6 : idx+progress+1] {
+						ctx.addOriginBuf(r)
+					}
 				}
 				value = append(value, rune(codeNum))
 			case 'U':
@@ -512,6 +523,10 @@ func (s *Scanner) scanDoubleQuote(ctx *Context) (*token.Token, error) {
 					)
 				}
 				progress = 9
+				ctx.addOriginBuf(nextChar)
+				for _, r := range src[idx+2 : idx+progress+1] {
+					ctx.addOriginBuf(r)
+				}
 				codeNum := hexRunesToInt(src[idx+2 : idx+10])
 				value = append(value, rune(codeNum))
 			case '\n':

@@ -2601,9 +2601,9 @@ b: "bbb"
 	t.Run("double-quoted escape sequences", func(t *testing.T) {
 		t.Parallel()
 		yml := `
-a: "caf\\xE9"
-b: "caf\\u00e9"
-c: "caf\\U000000e9"
+a: "caf\xE9"
+b: "caf\u00e9"
+c: "caf\U000000e9"
 `
 		var container struct {
 			A unmarshalableYAMLStringValue `yaml:"a"`

@@ -240,12 +240,12 @@ func TestEncoder(t *testing.T) {
 			nil,
 		},
 		{
-			"hello: |\r  hello\r  world\n",
+			"hello: \"hello\\rworld\\r\"\n",
 			map[string]string{"hello": "hello\rworld\r"},
 			nil,
 		},
 		{
-			"hello: |\r\n  hello\r\n  world\n",
+			"hello: \"hello\\r\\nworld\\r\\n\"\n",
 			map[string]string{"hello": "hello\r\nworld\r\n"},
 			nil,
 		},
@@ -1204,6 +1204,50 @@ func TestEncodeWithNestedYAML(t *testing.T) {
 				t.Fatalf("expected different strings when force literal style is not enabled. forced: %s, not forced: %s", string(yamlBytesForced), string(yamlBytesNotForced))
 			}
 		}
+	}
+}
+
+func TestEncoderPreservesCarriageReturns(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		input   string
+		options []yaml.EncodeOption
+	}{
+		{
+			name:  "CRLF with literal style enabled",
+			input: "SSH-2.0\r\n",
+			options: []yaml.EncodeOption{
+				yaml.UseLiteralStyleIfMultiline(true),
+			},
+		},
+		{
+			name:  "CR with single quote enabled",
+			input: "line 1\rline 2",
+			options: []yaml.EncodeOption{
+				yaml.UseSingleQuote(true),
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			encoded, err := yaml.MarshalWithOptions(
+				map[string]string{"v": test.input},
+				test.options...,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(encoded), `\r`) {
+				t.Fatalf("encoded carriage return without an escape: %q", encoded)
+			}
+
+			var decoded map[string]string
+			if err := yaml.Unmarshal(encoded, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if decoded["v"] != test.input {
+				t.Fatalf("decoded %q, want %q", decoded["v"], test.input)
+			}
+		})
 	}
 }
 

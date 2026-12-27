@@ -564,6 +564,11 @@ func (e *Encoder) isNeedQuoted(v string) bool {
 	if e.isJSONStyle {
 		return true
 	}
+	// YAML normalizes line breaks in block scalars, so a literal scalar cannot
+	// preserve carriage returns from the original Go string.
+	if strings.Contains(v, "\r") {
+		return true
+	}
 	if e.useLiteralStyleIfMultiline && strings.ContainsAny(v, "\n\r") {
 		return false
 	}
@@ -589,7 +594,7 @@ func (e *Encoder) isNeedQuoted(v string) bool {
 
 func (e *Encoder) encodeString(v string, column int) *ast.StringNode {
 	if e.isNeedQuoted(v) {
-		if e.singleQuote {
+		if e.singleQuote && !strings.Contains(v, "\r") {
 			v = quoteWith(v, '\'')
 		} else {
 			v = strconv.Quote(v)

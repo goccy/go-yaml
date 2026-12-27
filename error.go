@@ -29,16 +29,23 @@ type (
 	Error                   = errors.Error
 )
 
+func formatNodeType(node ast.Node) string {
+	if node == nil {
+		return "<nil>"
+	}
+	return node.Type().String()
+}
+
 func ErrUnsupportedHeadPositionType(node ast.Node) error {
-	return fmt.Errorf("unsupported comment head position for %s", node.Type())
+	return fmt.Errorf("unsupported comment head position for %s", formatNodeType(node))
 }
 
 func ErrUnsupportedLinePositionType(node ast.Node) error {
-	return fmt.Errorf("unsupported comment line position for %s", node.Type())
+	return fmt.Errorf("unsupported comment line position for %s", formatNodeType(node))
 }
 
 func ErrUnsupportedFootPositionType(node ast.Node) error {
-	return fmt.Errorf("unsupported comment foot position for %s", node.Type())
+	return fmt.Errorf("unsupported comment foot position for %s", formatNodeType(node))
 }
 
 // IsInvalidQueryError whether err is ErrInvalidQuery or not.

@@ -1820,6 +1820,29 @@ b: hello
 	})
 }
 
+func TestDecoder_InlineMapSkipsKnownFields(t *testing.T) {
+	type Inner struct {
+		Foo int
+		Bar string
+	}
+	type Config struct {
+		Key    bool
+		Extras map[string]Inner `yaml:",inline"`
+	}
+
+	var got Config
+	err := yaml.Unmarshal([]byte("key: true\nprop: { foo: 3, bar: value }\n"), &got)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Key {
+		t.Fatal("expected key to decode")
+	}
+	if got.Extras["prop"].Foo != 3 || got.Extras["prop"].Bar != "value" {
+		t.Fatalf("unexpected inline map: %#v", got.Extras)
+	}
+}
+
 func TestDecoder_InlineAndConflictKey(t *testing.T) {
 	type Base struct {
 		A int

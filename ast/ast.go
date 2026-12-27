@@ -905,6 +905,29 @@ func (n *LiteralNode) AddColumn(col int) {
 	n.Start.AddColumn(col)
 	if n.Value != nil {
 		n.Value.AddColumn(col)
+		// LiteralNode.String uses the original block-scalar content rather
+		// than StringNode.String. Keep that content aligned when a parsed
+		// node is embedded at a different column.
+		if col != 0 {
+			lines := strings.SplitAfter(n.Value.Token.Origin, "\n")
+			padding := ""
+			if col > 0 {
+				padding = strings.Repeat(" ", col)
+			}
+			for i, line := range lines {
+				if col > 0 {
+					lines[i] = padding + line
+					continue
+				}
+				remove := -col
+				for remove > 0 && len(line) > 0 && line[0] == ' ' {
+					line = line[1:]
+					remove--
+				}
+				lines[i] = line
+			}
+			n.Value.Token.Origin = strings.Join(lines, "")
+		}
 	}
 }
 

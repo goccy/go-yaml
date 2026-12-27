@@ -1492,6 +1492,30 @@ a:
 }
 
 func TestEncoder_CustomMarshaler(t *testing.T) {
+	t.Run("indents multiline literals from custom marshalers", func(t *testing.T) {
+		type D struct {
+			Message string `yaml:"message"`
+		}
+		type T struct {
+			Config interface{} `yaml:"config"`
+		}
+		type O struct {
+			Container interface{} `yaml:"container"`
+		}
+		got, err := yaml.MarshalWithOptions(&O{Container: &T{Config: &D{"some test text\nsecond line of the text"}}},
+			yaml.CustomMarshaler[D](func(v D) ([]byte, error) {
+				return yaml.Marshal(v)
+			}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "container:\n  config:\n    message: |-\n      some test text\n      second line of the text\n"
+		if string(got) != want {
+			t.Fatalf("unexpected YAML\nwant:\n%s\ngot:\n%s", want, got)
+		}
+	})
+
 	t.Run("override struct type", func(t *testing.T) {
 		type T struct {
 			Foo string `yaml:"foo"`

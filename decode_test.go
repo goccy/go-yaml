@@ -2290,6 +2290,35 @@ func TestDecoder_UseJSONUnmarshaler(t *testing.T) {
 }
 
 func TestDecoder_CustomUnmarshaler(t *testing.T) {
+	t.Run("inline struct receives source document", func(t *testing.T) {
+		type Inside struct {
+			Y string `yaml:"y"`
+			Z string `yaml:"z"`
+		}
+		type Outside struct {
+			X      string `yaml:"x"`
+			Inside `yaml:",inline"`
+		}
+		type insideAlias Inside
+
+		var got Outside
+		src := []byte("x: x-value\ny: y-value\nz: z-value\n")
+		err := yaml.UnmarshalWithOptions(src, &got, yaml.CustomUnmarshaler[Inside](func(dst *Inside, b []byte) error {
+			var decoded insideAlias
+			if err := yaml.Unmarshal(b, &decoded); err != nil {
+				return err
+			}
+			*dst = Inside(decoded)
+			return nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.X != "x-value" || got.Y != "y-value" || got.Z != "z-value" {
+			t.Fatalf("unexpected decoded value: %+v", got)
+		}
+	})
+
 	t.Run("override struct type", func(t *testing.T) {
 		type T struct {
 			Foo string `yaml:"foo"`

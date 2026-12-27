@@ -1376,8 +1376,15 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 				continue
 			}
 			mapNode := ast.Mapping(nil, false)
+			keyToKeyNodeMap, err := d.keyToKeyNodeMap(ctx, src, ignoreMergeKey)
+			if err != nil {
+				return err
+			}
 			for k, v := range keyToNodeMap {
-				key := &ast.StringNode{BaseNode: &ast.BaseNode{}, Value: k}
+				key, ok := keyToKeyNodeMap[k].(ast.MapKeyNode)
+				if !ok {
+					key = &ast.StringNode{BaseNode: &ast.BaseNode{}, Token: token.String(k, k, &token.Position{Line: 1, Column: 1, IndentLevel: 0}), Value: k}
+				}
 				mapNode.Values = append(mapNode.Values, ast.MappingValue(nil, key, v))
 			}
 			newFieldValue, err := d.createDecodedNewValue(ctx, fieldValue.Type(), fieldValue, mapNode)

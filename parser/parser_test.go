@@ -174,6 +174,25 @@ v:
 }
 
 func TestParseEmptyDocument(t *testing.T) {
+	t.Run("empty body is represented by an implicit null node", func(t *testing.T) {
+		for _, src := range []string{"", "---\n"} {
+			f, err := parser.ParseBytes([]byte(src), 0)
+			if err != nil {
+				t.Fatalf("parse %q: %v", src, err)
+			}
+			if len(f.Docs) != 1 || f.Docs[0].Body == nil {
+				t.Fatalf("parse %q produced no document body", src)
+			}
+			null, ok := f.Docs[0].Body.(*ast.NullNode)
+			if !ok {
+				t.Fatalf("parse %q produced %T, want *ast.NullNode", src, f.Docs[0].Body)
+			}
+			if null.GetToken().Type != token.ImplicitNullType {
+				t.Fatalf("parse %q produced token type %s, want %s", src, null.GetToken().Type, token.ImplicitNullType)
+			}
+		}
+	})
+
 	t.Run("empty document", func(t *testing.T) {
 		f, err := parser.ParseBytes([]byte(""), parser.ParseComments)
 		if err != nil {

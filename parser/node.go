@@ -93,6 +93,17 @@ func newNullNode(ctx *context, tk *Token) (*ast.NullNode, error) {
 	return node, nil
 }
 
+func newEmptyDocumentNode(ctx *context, base *token.Token) (*ast.NullNode, error) {
+	pos := token.Position{Line: 1, Column: 1, Offset: 1}
+	if base != nil && base.Position != nil {
+		pos = *base.Position
+		pos.Column++
+	}
+	tk := token.New("", "", &pos)
+	tk.Type = token.ImplicitNullType
+	return newNullNode(ctx, &Token{Token: tk})
+}
+
 func newBoolNode(ctx *context, tk *Token) (*ast.BoolNode, error) {
 	node := ast.Bool(tk.RawToken())
 	node.SetPath(ctx.path)

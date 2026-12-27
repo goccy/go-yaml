@@ -4169,3 +4169,43 @@ func TestIssue735(t *testing.T) {
 		}
 	})
 }
+
+func TestDecoder_UnexportedEmbeddedStruct(t *testing.T) {
+	type unexportedEmbedded struct {
+		Secret string
+	}
+	type container struct {
+		unexportedEmbedded
+		Name string
+	}
+
+	t.Run("unexported embedded field without inline is ignored", func(t *testing.T) {
+		var v container
+		src := []byte("unexportedembedded:\n  secret: leaked\nname: ok\n")
+		if err := yaml.Unmarshal(src, &v); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if v.Name != "ok" {
+			t.Fatalf("expected Name to be decoded, got %q", v.Name)
+		}
+	})
+
+	t.Run("unexported embedded field without inline is unknown under strict mode", func(t *testing.T) {
+		var v container
+		src := []byte("unexportedembedded:\n  secret: leaked\nname: ok\n")
+		if err := yaml.UnmarshalWithOptions(src, &v, yaml.Strict()); err == nil {
+			t.Fatal("expected unknown field error, got nil")
+		}
+	})
+
+	t.Run("unexported embedded field with inline reports error without panicking", func(t *testing.T) {
+		type inlineContainer struct {
+			unexportedEmbedded `yaml:",inline"`
+			Name               string
+		}
+		var v inlineContainer
+		if err := yaml.Unmarshal([]byte("secret: leaked\nname: ok\n"), &v); err == nil {
+			t.Fatal("expected error for unexported inline embedded field, got nil")
+		}
+	})
+}

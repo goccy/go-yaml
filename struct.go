@@ -82,11 +82,21 @@ func structField(field reflect.StructField) *StructField {
 }
 
 func isIgnoredStructField(field reflect.StructField) bool {
-	if field.PkgPath != "" && !field.Anonymous {
-		// private field
+	if getTag(field) == "-" {
 		return true
 	}
-	return getTag(field) == "-"
+	if field.PkgPath == "" {
+		return false
+	}
+	// Unexported field. An unexported embedded type can only take part in
+	// decoding when it is explicitly tagged with `,inline`, where decoding
+	// reports "cannot set embedded type as unexported field". Without the
+	// tag the field would be registered under its type name and decoding a
+	// matching key would panic while setting an unexported value.
+	if !field.Anonymous {
+		return true
+	}
+	return !structField(field).IsInline
 }
 
 type StructFieldMap map[string]*StructField

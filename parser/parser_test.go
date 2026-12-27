@@ -1191,6 +1191,18 @@ b
 		},
 		{
 			`
+a:
+b
+`,
+			`
+[3:1] non-map value is specified
+   2 | a:
+>  3 | b
+       ^
+`,
+		},
+		{
+			`
 a: 'b'
   c: d
 `,

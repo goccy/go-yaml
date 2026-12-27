@@ -739,6 +739,13 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return nil, errors.ErrSyntax("mapping value is not allowed in this context", tk.RawToken())
 	}
 
+	if tk.Line() > keyLine && tk.Column() <= keyCol && isScalarToken(tk.Type()) {
+		// A value on a following line must be indented beyond its key.
+		// Treat an unindented token as the next document-level item so the
+		// enclosing map can report it as an invalid non-map value.
+		return newNullNode(ctx, ctx.createImplicitNullToken(colonTk))
+	}
+
 	if tk.Column() == keyCol && p.isMapToken(tk) {
 		// in this case,
 		// ----
@@ -810,6 +817,18 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return nil, err
 	}
 	return value, nil
+}
+
+func isScalarToken(typ token.Type) bool {
+	switch typ {
+	case token.StringType, token.SingleQuoteType, token.DoubleQuoteType,
+		token.IntegerType, token.BinaryIntegerType, token.OctetIntegerType,
+		token.HexIntegerType, token.FloatType, token.InfinityType,
+		token.NanType, token.BoolType, token.NullType:
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *parser) validateAnchorValueInMapOrSeq(value ast.Node, col int) error {

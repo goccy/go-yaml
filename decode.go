@@ -1084,6 +1084,12 @@ func (d *Decoder) castToAssignableValue(value reflect.Value, target reflect.Type
 func (d *Decoder) createDecodedNewValue(
 	ctx context.Context, typ reflect.Type, defaultVal reflect.Value, node ast.Node,
 ) (reflect.Value, error) {
+	// An anchored null has the same value semantics as an unanchored null.
+	// Unwrapping it here avoids trying to decode a NullNode as a struct when
+	// the destination type is a pointer to a struct.
+	if anchor, ok := node.(*ast.AnchorNode); ok && anchor.Value.Type() == ast.NullType {
+		return reflect.Zero(typ), nil
+	}
 	if node.Type() == ast.AliasType {
 		aliasName := node.(*ast.AliasNode).Value.GetToken().Value
 		value := d.anchorValueMap[aliasName]

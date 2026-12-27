@@ -4169,3 +4169,20 @@ func TestIssue735(t *testing.T) {
 		}
 	})
 }
+
+func TestDecoder_AnchoredNullPointerField(t *testing.T) {
+	type options struct {
+		Name string `yaml:"name"`
+	}
+	type document struct {
+		Options *options `yaml:"options,anchor"`
+	}
+
+	var got document
+	if err := yaml.Unmarshal([]byte("options: &options null\n"), &got); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.Options != nil {
+		t.Fatalf("expected nil anchored pointer, got %#v", got.Options)
+	}
+}

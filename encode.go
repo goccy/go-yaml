@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/internal/errors"
@@ -587,10 +589,24 @@ func (e *Encoder) isNeedQuoted(v string) bool {
 	return false
 }
 
+// YAML single-quoted scalars only escape apostrophes by doubling them.
+// Backslash escapes would be read as literal text, and line breaks folded.
+// https://yaml.org/spec/1.2.2/#732-single-quoted-style
+func canUseSingleQuote(s string) bool {
+	for len(s) > 0 {
+		r, size := utf8.DecodeRuneInString(s)
+		if (r == utf8.RuneError && size == 1) || !unicode.IsPrint(r) {
+			return false
+		}
+		s = s[size:]
+	}
+	return true
+}
+
 func (e *Encoder) encodeString(v string, column int) *ast.StringNode {
 	if e.isNeedQuoted(v) {
-		if e.singleQuote {
-			v = quoteWith(v, '\'')
+		if e.singleQuote && canUseSingleQuote(v) {
+			v = "'" + strings.ReplaceAll(v, "'", "''") + "'"
 		} else {
 			v = strconv.Quote(v)
 		}

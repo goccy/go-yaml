@@ -149,7 +149,8 @@ func IndentSequence(indent bool) EncodeOption {
 	}
 }
 
-// UseSingleQuote determines if single or double quotes should be preferred for strings.
+// UseSingleQuote sets whether to prefer single quotes for quoted strings.
+// Strings that require backslash escapes still use double quotes.
 func UseSingleQuote(sq bool) EncodeOption {
 	return func(e *Encoder) error {
 		e.singleQuote = sq

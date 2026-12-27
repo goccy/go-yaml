@@ -1293,6 +1293,72 @@ c: true
 	}
 }
 
+func TestEncoder_UseSingleQuote(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"tab", "a: b\tc", `"a: b\tc"`},
+		{"line feed", "a: b\nc", `"a: b\nc"`},
+		{"carriage return", "a: b\rc", `"a: b\rc"`},
+		{"control", "a: b\x00c", `"a: b\x00c"`},
+		{"joiner", "a: 👩\u200d💻", `"a: 👩\u200d💻"`},
+		{"mixed escapes", "don't: C:\\test\t\"x\"", `"don't: C:\\test\t\"x\""`},
+		{"literal escapes", `don't: C:\test\n`, `'don''t: C:\test\n'`},
+		{"printable Unicode", "a: café 道 \ufffd", "'a: café 道 \ufffd'"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := yaml.MarshalWithOptions(tt.in, yaml.UseSingleQuote(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(out) != tt.want+"\n" {
+				t.Errorf("expected %q, got %q", tt.want+"\n", out)
+			}
+			var got string
+			if err := yaml.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.in {
+				t.Errorf("%q round-tripped as %q", tt.in, got)
+			}
+		})
+	}
+}
+
+func TestEncoder_UseSingleQuotePerScalar(t *testing.T) {
+	in := map[string]string{"key: a\tb": `path: C:\temp`, "don't: stop": "msg: a\nb"}
+	for _, flow := range []bool{false, true} {
+		out, err := yaml.MarshalWithOptions(in, yaml.UseSingleQuote(true), yaml.Flow(flow))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(out, []byte(`'don''t: stop'`)) || !bytes.Contains(out, []byte(`'path: C:\temp'`)) {
+			t.Errorf("expected printable keys and values to retain single quotes, got %s", out)
+		}
+		var got map[string]string
+		if err := yaml.Unmarshal(out, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, in) {
+			t.Errorf("flow=%v: %q round-tripped as %q", flow, in, got)
+		}
+	}
+}
+
+func TestEncoder_UseSingleQuoteInvalidUTF8(t *testing.T) {
+	// Match the normal double-quoted representation for non-UTF-8 bytes.
+	const in = "key: a\xffb"
+	out, err := yaml.MarshalWithOptions(in, yaml.UseSingleQuote(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strconv.Quote(in) + "\n"; string(out) != want {
+		t.Errorf("expected %q, got %q", want, out)
+	}
+}
+
 func TestEncoder_Flow(t *testing.T) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf, yaml.Flow(true))

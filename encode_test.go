@@ -22,6 +22,23 @@ import (
 var zero = 0
 var emptyStr = ""
 
+func TestMarshalControlCharactersRoundTrip(t *testing.T) {
+	for _, input := range []string{"-\x00a", "-\ta", "x\x00\ny"} {
+		encoded, err := yaml.Marshal(input)
+		if err != nil {
+			t.Fatalf("Marshal(%q): %v", input, err)
+		}
+
+		var decoded string
+		if err := yaml.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("Unmarshal(Marshal(%q)) with %q: %v", input, encoded, err)
+		}
+		if decoded != input {
+			t.Fatalf("round trip mismatch for %q: got %q from %q", input, decoded, encoded)
+		}
+	}
+}
+
 type TestTextMarshaler string
 
 func (t TestTextMarshaler) MarshalText() ([]byte, error) {

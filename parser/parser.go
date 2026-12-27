@@ -123,7 +123,11 @@ func (p *parser) parse(ctx *context) (*ast.File, error) {
 
 func (p *parser) parseDocument(ctx *context, docGroup *TokenGroup) (*ast.DocumentNode, error) {
 	if len(docGroup.Tokens) == 0 {
-		return ast.Document(docGroup.RawToken(), nil), nil
+		body, err := newEmptyDocumentNode(ctx, docGroup.RawToken())
+		if err != nil {
+			return nil, err
+		}
+		return ast.Document(docGroup.RawToken(), body), nil
 	}
 
 	p.pathMap = make(map[string]ast.Node)
@@ -147,7 +151,13 @@ func (p *parser) parseDocument(ctx *context, docGroup *TokenGroup) (*ast.Documen
 	}
 
 	if len(tokens) == 0 {
-		return ast.Document(docGroup.RawToken(), nil), nil
+		body, err := newEmptyDocumentNode(ctx, start)
+		if err != nil {
+			return nil, err
+		}
+		node := ast.Document(start, body)
+		node.End = end
+		return node, nil
 	}
 
 	body, err := p.parseDocumentBody(ctx.withGroup(&TokenGroup{

@@ -565,6 +565,13 @@ func (e *Encoder) isNeedQuoted(v string) bool {
 		return true
 	}
 	if e.useLiteralStyleIfMultiline && strings.ContainsAny(v, "\n\r") {
+		// Literal block scalars cannot represent C0 controls or DEL. Keep
+		// those values in a quoted scalar so Marshal output remains valid YAML.
+		for _, r := range v {
+			if (r < 0x20 && r != '\n' && r != '\r') || r == 0x7f {
+				return true
+			}
+		}
 		return false
 	}
 	if e.isFlowStyle && strings.ContainsAny(v, `]},'"`) {

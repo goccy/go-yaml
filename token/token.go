@@ -702,6 +702,9 @@ func IsNeedQuoted(value string) bool {
 		return true
 	}
 	for i, c := range value {
+		if (c < 0x20 && c != '\n' && c != '\r') || c == 0x7f {
+			return true
+		}
 		switch c {
 		case '#', '\\':
 			return true

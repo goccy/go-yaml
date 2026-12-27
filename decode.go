@@ -1387,6 +1387,11 @@ func (d *Decoder) decodeStruct(ctx context.Context, dst reflect.Value, src ast.N
 				}
 				mapNode.Values = append(mapNode.Values, ast.MappingValue(nil, key, v))
 			}
+			// Restore source order so the first key, which has no leading newline,
+			// cannot be formatted immediately after another value.
+			sort.Slice(mapNode.Values, func(i, j int) bool {
+				return mapNode.Values[i].Key.GetToken().Position.Offset < mapNode.Values[j].Key.GetToken().Position.Offset
+			})
 			newFieldValue, err := d.createDecodedNewValue(ctx, fieldValue.Type(), fieldValue, mapNode)
 			if d.disallowUnknownField {
 				if err := d.deleteStructKeys(fieldValue.Type(), unknownFields); err != nil {

@@ -1775,7 +1775,11 @@ type SequenceMergeValueNode struct {
 // MapRange returns MapNodeIter instance.
 func (n *SequenceMergeValueNode) MapRange() *MapNodeIter {
 	ret := &MapNodeIter{idx: startRangeIndex}
-	for _, value := range n.values {
+	// YAML merge keys specify that earlier mappings in the sequence take
+	// precedence over later mappings. The decoder applies entries in order,
+	// so iterate in reverse to let the earlier mapping win on conflicts.
+	for i := len(n.values) - 1; i >= 0; i-- {
+		value := n.values[i]
 		iter := value.MapRange()
 		ret.values = append(ret.values, iter.values...)
 	}

@@ -672,7 +672,7 @@ merge:
 			value: map[string]yaml.MapSlice{
 				"a":     {{Key: "foo", Value: 1}},
 				"b":     {{Key: "bar", Value: 2}},
-				"merge": {{Key: "foo", Value: 1}, {Key: "bar", Value: 2}},
+				"merge": {{Key: "bar", Value: 2}, {Key: "foo", Value: 1}},
 			},
 		},
 
@@ -1764,6 +1764,33 @@ items:
 			t.Fatal("failed to decode with merge key")
 		}
 	})
+}
+
+func TestDecodeWithMergeKeySequencePrecedence(t *testing.T) {
+	yml := `
+first: &first
+  shared: first
+  first_only: true
+second: &second
+  shared: second
+  second_only: true
+merged:
+  <<: [*first, *second]
+`
+	var v map[string]interface{}
+	if err := yaml.Unmarshal([]byte(yml), &v); err != nil {
+		t.Fatalf("decode merge sequence: %v", err)
+	}
+	merged := v["merged"].(map[string]interface{})
+	if got := merged["shared"]; got != "first" {
+		t.Fatalf("merged shared value = %v, want first", got)
+	}
+	if got := merged["first_only"]; got != true {
+		t.Fatalf("merged first_only value = %v, want true", got)
+	}
+	if got := merged["second_only"]; got != true {
+		t.Fatalf("merged second_only value = %v, want true", got)
+	}
 }
 
 func TestDecoder_Inline(t *testing.T) {

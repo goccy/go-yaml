@@ -1973,6 +1973,22 @@ line3`},
 `,
 		},
 		{
+			name: "one-space indent preserves leading spaces in sequence values",
+			input: map[string]interface{}{
+				"key": []string{"line1\n line2"},
+			},
+			indent: yaml.Indent(1),
+			want:   "key:\n- |-\n line1\n  line2\n",
+		},
+		{
+			name: "four-space indent in sequence values",
+			input: map[string]interface{}{
+				"key": []string{"line1\nline2"},
+			},
+			indent: yaml.Indent(4),
+			want:   "key:\n- |-\n    line1\n    line2\n",
+		},
+		{
 			name: "raw string new lines",
 			input: map[string]interface{}{
 				"key": "line1\nline2\nline3",

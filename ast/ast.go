@@ -1650,11 +1650,15 @@ func (n *SequenceNode) blockStyleString() string {
 		splittedValues := strings.Split(valueStr, "\n")
 		trimmedFirstValue := strings.TrimLeft(splittedValues[0], " ")
 		diffLength := len(splittedValues[0]) - len(trimmedFirstValue)
-		if len(splittedValues) > 1 && value.Type() == StringType || value.Type() == LiteralType {
-			// If multi-line string, the space characters for indent have already been added, so delete them.
-			prefix := space + "  "
+		continuationIndent := space + "  "
+		multilineString := len(splittedValues) > 1 && value.Type() == StringType
+		if multilineString && n.Start.Position.IndentNum > 0 {
+			// StringNode.String already indents each line using the configured width.
+			// Stripping a fixed two spaces can consume part of the scalar itself.
+			continuationIndent = ""
+		} else if multilineString || value.Type() == LiteralType {
 			for i := 1; i < len(splittedValues); i++ {
-				splittedValues[i] = strings.TrimPrefix(splittedValues[i], prefix)
+				splittedValues[i] = strings.TrimPrefix(splittedValues[i], continuationIndent)
 			}
 		}
 		newValues := []string{trimmedFirstValue}
@@ -1665,7 +1669,7 @@ func (n *SequenceNode) blockStyleString() string {
 				continue
 			}
 			trimmed := splittedValues[i][diffLength:]
-			newValues = append(newValues, fmt.Sprintf("%s  %s", space, trimmed))
+			newValues = append(newValues, continuationIndent+trimmed)
 		}
 		newValue := strings.Join(newValues, "\n")
 		if len(n.ValueHeadComments) == len(n.Values) && n.ValueHeadComments[idx] != nil {

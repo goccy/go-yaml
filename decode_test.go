@@ -740,6 +740,10 @@ merge:
 			value:  map[string]string{"v": ""},
 		},
 		{
+			source: "[\n  a:\n  b\n]",
+			value:  []map[string]string{{"a": "b"}},
+		},
+		{
 			source: "v:\n- A\n- B\n",
 			value:  map[string][]string{"v": {"A", "B"}},
 		},

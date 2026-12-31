@@ -739,8 +739,8 @@ func (p *parser) parseMapValue(ctx *context, key ast.MapKeyNode, colonTk *Token)
 		return nil, errors.ErrSyntax("mapping value is not allowed in this context", tk.RawToken())
 	}
 
-	if tk.Line() > keyLine && tk.Column() <= keyCol && isScalarToken(tk.Type()) {
-		// A value on a following line must be indented beyond its key.
+	if !ctx.isFlow && tk.Line() > keyLine && tk.Column() <= keyCol && isScalarToken(tk.Type()) {
+		// In a block mapping, a scalar on a following line must be indented beyond its key.
 		// Treat an unindented token as the next document-level item so the
 		// enclosing map can report it as an invalid non-map value.
 		return newNullNode(ctx, ctx.createImplicitNullToken(colonTk))
